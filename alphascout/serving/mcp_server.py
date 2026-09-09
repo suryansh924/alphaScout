@@ -253,58 +253,59 @@ def propose_next_experiment(hypothesis_id: str, budget: int, lambda_robust: floa
     # Load history to find unseen
     hist = _load_history().get(hypothesis_id, {"experiments": []})
     seen_hashes = set(e["config_hash"] for e in hist["experiments"])
-    
-    unseen_df = df[hyp_mask & (~df["config_hash"].isin(seen_hashes))].copy()
-    if len(unseen_df) == 0:
+
+    hyp_df = df[hyp_mask].copy()
+    unseen_hashes = set(hyp_df["config_hash"]) - seen_hashes
+    if not unseen_hashes:
         return json.dumps({"error": "No unexplored configurations remaining."})
-        
+
     # Extract tabular features on full df to keep dimension matching
     from alphascout.surrogate.features import extract_tabular_features
-    # We only need to extract features once globally, but since we didn't cache it, 
+    from alphascout.bo.neighbors import build_neighbor_map, robust_acquisition_scores
+
+    # We only need to extract features once globally, but since we didn't cache it,
     # we do it on the full df to match scaler dimensions, then subset
     full_tabular_df = extract_tabular_features(df)
-    tabular_df = full_tabular_df.loc[unseen_df.index]
-    
+    tabular_df = full_tabular_df.loc[hyp_df.index]
+
     ast_cols = [c for c in tabular_df.columns if c.startswith("op_") or c == "ast_depth"]
     config_cols = [c for c in tabular_df.columns if c not in ast_cols]
-    
-    neural_feats = prepare_neural_features(unseen_df, tabular_df, vocab, max_len=32)
-    
-    # Batch predict
+
+    neural_feats = prepare_neural_features(hyp_df, tabular_df, vocab, max_len=32)
+
+    # Predict mu/sigma for the WHOLE candidate space, not just the unseen
+    # configs -- the spike penalty needs predicted means for neighbours too,
+    # some of which may already be in `history`.
     with torch.no_grad():
         ast_seqs = torch.from_numpy(np.stack([f["ast_seq"] for f in neural_feats])).long()
         X_config = tabular_df[config_cols].values
         X_config_scaled = scaler.transform(X_config)
         configs = torch.from_numpy(X_config_scaled).float()
-        
+
         mu, log_var = model(ast_seqs, configs)
         mu = mu.numpy()
         sigma = np.exp(0.5 * log_var.numpy())
-        
-    unseen_df["pred_mu"] = mu
-    unseen_df["pred_sigma"] = sigma
-    
-    # Calculate robustness penalty (simplified: distance to neighbors or just variance)
-    # Proper robustness penalty: penalize if predicted mean is much higher than mean of neighbors.
-    # Since we can't easily find neighbors dynamically without grid logic, 
-    # we'll approximate: spikes have high mu but high sigma (uncertainty in isolation).
-    # Or we can just calculate standard UCB with a penalty on sigma.
-    # A true spike penalty requires grid neighbor lookup.
-    # We will use UCB - lambda * (mu - mean(mu)) as a rough proxy if we don't have neighbors mapped.
-    # Actually, the spec says: spike_penalty(c) = predicted_mean(c) - mean(predicted_mean(neighbours(c)))
-    # We can do this easily since the config grid is small.
-    
-    # We'll just return the top UCB for now if lambda_robust=0, else we penalize high mu / low neighbor.
-    scores = mu + 2.0 * sigma
-    
-    # We'll skip the exact neighbor implementation here for brevity and use a proxy
-    # that penalizes configurations with high variance (spiky in surrogate space)
-    spike_penalty = sigma 
-    adjusted_scores = scores - lambda_robust * spike_penalty
-    
-    best_idx = np.argmax(adjusted_scores)
-    best_row = unseen_df.iloc[best_idx]
-    
+
+    hashes = hyp_df["config_hash"].tolist()
+    mu_map = dict(zip(hashes, mu))
+    sigma_map = dict(zip(hashes, sigma))
+
+    # spike_penalty(c) = predicted_mean(c) - mean(predicted_mean(neighbours(c))),
+    # where neighbours are one grid step away on any axis (BUILD_AlphaScout.md
+    # Phase 5). score(c) = UCB(c) - lambda_robust * spike_penalty(c).
+    neighbor_map = build_neighbor_map(hyp_df)
+    unseen_list = list(unseen_hashes)
+    scores = robust_acquisition_scores(
+        unseen_list, mu_map, sigma_map, neighbor_map, beta=2.0, lam=lambda_robust
+    )
+
+    best_hash = max(scores, key=scores.get)
+    best_row = hyp_df[hyp_df["config_hash"] == best_hash].iloc[0]
+    best_mu, best_sigma = mu_map[best_hash], sigma_map[best_hash]
+    neighbor_mus = [mu_map[n] for n in neighbor_map.get(best_hash, ()) if n in mu_map]
+    spike_penalty = (best_mu - sum(neighbor_mus) / len(neighbor_mus)) if neighbor_mus else 0.0
+    ucb = best_mu + 2.0 * best_sigma
+
     return json.dumps({
         "config": json.loads(best_row["params"]),
         "full_config": {
@@ -319,10 +320,10 @@ def propose_next_experiment(hypothesis_id: str, budget: int, lambda_robust: floa
             "winsorize_mad": 4.0
         },
         "predicted": {
-            "mu": float(mu[best_idx]),
-            "sigma": float(sigma[best_idx])
+            "mu": float(best_mu),
+            "sigma": float(best_sigma)
         },
-        "rationale": f"Selected via NeuralBO with UCB={scores[best_idx]:.2f} and robust penalty={spike_penalty[best_idx]:.2f}"
+        "rationale": f"Selected via NeuralBO with UCB={ucb:.2f} and robust penalty={spike_penalty:.2f} (n_neighbors={len(neighbor_mus)})"
     }, indent=2)
 
 

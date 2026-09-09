@@ -7,6 +7,7 @@ from sklearn.gaussian_process.kernels import Matern, ConstantKernel as C
 from sklearn.preprocessing import StandardScaler
 from typing import Optional, List, Tuple, Dict, Any
 from alphascout.bo.simulator import SearchEnvironment
+from alphascout.bo.neighbors import robust_acquisition_scores
 from alphascout.surrogate.model import get_lgbm_model, NeuralSurrogate
 from torch.utils.data import DataLoader, TensorDataset
 import copy
@@ -203,6 +204,84 @@ class NeuralBO(BaseStrategy):
                 all_sigma = np.exp(0.5 * torch.cat(log_var_list).numpy())
                 
                 ucb = all_mu + self.beta * all_sigma
-                
+
             best_idx = np.argmax(ucb)
             env.evaluate(unseen[best_idx])
+
+
+class RobustAcquisitionBO(BaseStrategy):
+    """
+    NeuralBO's UCB, penalized by how much a config's predicted mean towers over
+    its grid neighbours (BUILD_AlphaScout.md Phase 5). lam=0 recovers plain
+    NeuralBO exactly, which is the ablation the build guide asks for.
+    """
+
+    def __init__(self, beta: float, lam: float):
+        super().__init__(f"RobustAcquisitionBO_beta_{beta}_lam_{lam}")
+        self.beta = beta
+        self.lam = lam
+
+    def run(self, env: SearchEnvironment, context: Dict):
+        candidates = env.candidate_space["config_hash"].tolist()
+        ast_features = context["ast_features"]
+        neighbor_map = context["neighbor_map"]
+
+        model = copy.deepcopy(context["pretrained_neural_model"])
+        optimizer = optim.Adam(model.parameters(), lr=1e-4)
+        criterion = nn.GaussianNLLLoss()
+
+        np.random.shuffle(candidates)
+        initial = candidates[:2]
+        for chash in initial:
+            if not env.is_done():
+                env.evaluate(chash)
+
+        while not env.is_done():
+            history = env.history
+
+            model.train()
+            if len(history) > 0:
+                h_ast = torch.from_numpy(np.stack([ast_features[h[0]]["ast_seq"] for h in history])).long()
+                h_cfg = torch.from_numpy(np.stack([ast_features[h[0]]["config"] for h in history])).float()
+                h_y = torch.tensor([h[1] for h in history], dtype=torch.float32)
+
+                for _ in range(5):
+                    optimizer.zero_grad()
+                    mu, log_var = model(h_ast, h_cfg)
+                    var = torch.exp(log_var) + 1e-6
+                    loss = criterion(mu, h_y, var)
+                    loss.backward()
+                    optimizer.step()
+
+            unseen = [c for c in candidates if c not in [h[0] for h in history]]
+            if not unseen:
+                break
+
+            # Predict over the FULL candidate space, not just `unseen` -- the
+            # spike penalty needs predicted means for neighbours too, some of
+            # which may already be in `history`.
+            model.eval()
+            with torch.no_grad():
+                ast_seqs = torch.from_numpy(np.stack([ast_features[c]["ast_seq"] for c in candidates])).long()
+                configs = torch.from_numpy(np.stack([ast_features[c]["config"] for c in candidates])).float()
+
+                dataset = TensorDataset(ast_seqs, configs)
+                loader = DataLoader(dataset, batch_size=256, shuffle=False)
+
+                mu_list, log_var_list = [], []
+                for batch_ast, batch_cfg in loader:
+                    mu, log_var = model(batch_ast, batch_cfg)
+                    mu_list.append(mu)
+                    log_var_list.append(log_var)
+
+                all_mu = torch.cat(mu_list).numpy()
+                all_sigma = np.exp(0.5 * torch.cat(log_var_list).numpy())
+
+            mu_map = dict(zip(candidates, all_mu))
+            sigma_map = dict(zip(candidates, all_sigma))
+
+            scores = robust_acquisition_scores(
+                unseen, mu_map, sigma_map, neighbor_map, self.beta, self.lam
+            )
+            best_c = max(scores, key=scores.get)
+            env.evaluate(best_c)

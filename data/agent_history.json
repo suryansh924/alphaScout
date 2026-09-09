@@ -186,6 +186,19 @@
         "n_days": 2714,
         "config_hash": "189a86c61e257fc82ffaa1ad9fcf0c32",
         "mode": "recompute"
+      },
+      {
+        "sharpe": 1.022578139406598,
+        "ic": 0.00064135917642428,
+        "turnover": 0.030577866226483452,
+        "drawdown": -0.1815558859705712,
+        "ci_95": [
+          0.4247154158949632,
+          1.6204408629182327
+        ],
+        "n_days": 2714,
+        "config_hash": "d9d446df9e57338c92ace10a2cbba1b4",
+        "mode": "recompute"
       }
     ],
     "best_so_far": {

@@ -9,7 +9,8 @@ from sklearn.model_selection import GroupKFold
 from sklearn.preprocessing import StandardScaler
 
 from alphascout.bo.simulator import Oracle, SearchEnvironment
-from alphascout.bo.strategies import RandomSearch, GridSearch, GaussianProcessBO, NeuralBO
+from alphascout.bo.strategies import RandomSearch, GridSearch, GaussianProcessBO, NeuralBO, RobustAcquisitionBO
+from alphascout.bo.neighbors import build_neighbor_map
 from alphascout.surrogate.dataset import SurrogateDataset
 from alphascout.surrogate.features import extract_tabular_features, prepare_neural_features, build_vocab
 from alphascout.surrogate.model import NeuralSurrogate
@@ -68,15 +69,17 @@ def main():
         test_hypotheses = df.iloc[test_idx]["hypothesis_id"].unique()
         
         for hyp in test_hypotheses:
+            hyp_mask = df["hypothesis_id"] == hyp
+            hyp_indices = df.index[hyp_mask].tolist()
+
             context = {
                 "prior_X_config": prior_X_config,
                 "prior_y": prior_y,
                 "pretrained_neural_model": pretrained_neural,
                 "config_features": {},
-                "ast_features": {}
+                "ast_features": {},
+                "neighbor_map": build_neighbor_map(df.loc[hyp_indices]),
             }
-            hyp_mask = df["hypothesis_id"] == hyp
-            hyp_indices = df.index[hyp_mask].tolist()
             for i in hyp_indices:
                 chash = df.at[i, "config_hash"]
                 raw_cfg = tabular_df.iloc[i][config_cols].values.astype(float).reshape(1, -1)
@@ -93,7 +96,11 @@ def main():
                 NeuralBO(beta=1.0),
                 NeuralBO(beta=2.0),
                 NeuralBO(beta=4.0),
-                NeuralBO(beta=8.0)
+                NeuralBO(beta=8.0),
+                RobustAcquisitionBO(beta=1.0, lam=0.0),
+                RobustAcquisitionBO(beta=1.0, lam=0.25),
+                RobustAcquisitionBO(beta=1.0, lam=0.5),
+                RobustAcquisitionBO(beta=1.0, lam=1.0),
             ]
             budgets = [20, 50]
             
