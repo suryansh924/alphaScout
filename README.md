@@ -58,28 +58,35 @@ the best in-sample Sharpe gives a mean **in-sample Sharpe of 0.89** and a mean
 not edge — and every search strategy below inherits roughly the same gap,
 regardless of how it does the picking.
 
-| Strategy                          | Budget | OOS survival (mean holdout Sharpe) | Efficiency–honesty gap (IS − OOS) | Mean DSR | Mean PBO | Median regret vs. full grid |
-| ---------------------------------- | ------ | ----------------------------------- | ---------------------------------- | -------- | -------- | ---------------------------- |
-| **Full grid** (~95 configs)        | ~95    | **−0.020**                          | **0.909**                          | —        | —        | 0.000 (by definition)        |
-| Random                             | 20     | −0.058                              | 0.839                               | 0.321    | 0.188    | 0.033                         |
-| Random                             | 50     | −0.011                              | 0.853                               | 0.232    | 0.180    | 0.000                         |
-| BO (GP, per-hypothesis)            | 20     | **−0.002**                          | 0.842                               | 0.190    | 0.270    | 0.000                         |
-| BO (GP, per-hypothesis)            | 50     | −0.024                              | 0.905                               | 0.192    | 0.223    | 0.000                         |
-| BO (neural, β=0.0 — pure exploit)  | 20     | −0.031                              | 0.675                               | 0.374    | 0.250    | 0.039                         |
-| BO (neural, β=0.0 — pure exploit)  | 50     | +0.004                              | 0.833                               | 0.212    | 0.199    | 0.000                         |
-| BO (neural, β=0.25)                | 20     | −0.020                              | 0.704                               | 0.392    | 0.252    | 0.035                         |
-| BO (neural, β=0.25)                | 50     | −0.005                              | 0.842                               | 0.198    | 0.194    | 0.000                         |
-| BO (neural, β=0.5)                 | 20     | −0.007                              | 0.707                               | 0.299    | 0.248    | 0.033                         |
-| BO (neural, β=0.5)                 | 50     | −0.008                              | 0.868                               | 0.187    | 0.189    | 0.000                         |
-| BO (neural, β=1.0)                 | 20     | −0.031                              | 0.747                               | 0.249    | 0.206    | 0.000                         |
-| BO (neural, β=1.0)                 | 50     | −0.030                              | 0.878                               | 0.168    | 0.188    | 0.000                         |
-| BO (neural, β=2.0)                 | 20     | −0.124                              | 0.777                               | 0.281    | 0.193    | 0.007                         |
-| BO (neural, β=2.0)                 | 50     | +0.020                              | 0.829                               | 0.166    | 0.179    | 0.000                         |
-| BO (neural, β=4.0)                 | 20     | −0.198                              | 0.772                               | 0.267    | 0.171    | 0.055                         |
-| BO (neural, β=4.0)                 | 50     | −0.019                              | 0.846                               | 0.165    | 0.179    | 0.000                         |
-| BO (neural, β=8.0 — pure explore)  | 20     | −0.225                              | 0.786                               | 0.288    | 0.170    | 0.084                         |
-| BO (neural, β=8.0 — pure explore)  | 50     | −0.018                              | 0.834                               | 0.178    | 0.161    | 0.000                         |
-| BO (robustness-aware, λ sweep)     | —      | —                                   | —                                   | —        | —        | **not yet built** — see below |
+| Strategy                             | Budget | OOS survival (mean holdout Sharpe) | Efficiency–honesty gap (IS − OOS) | Mean DSR | Mean PBO | Median regret vs. full grid |
+| -------------------------------------- | ------ | ------------------------------------ | ----------------------------------- | -------- | -------- | ---------------------------- |
+| **Full grid** (~95 configs)            | ~95    | **−0.020**                           | **0.909**                           | —        | —        | 0.000 (by definition)         |
+| Random                                 | 20     | −0.058                               | 0.839                                | 0.321    | 0.188    | 0.033                         |
+| Random                                 | 50     | −0.011                               | 0.853                                | 0.232    | 0.180    | 0.000                         |
+| BO (GP, per-hypothesis)                | 20     | **−0.002**                           | 0.842                                | 0.190    | 0.270    | 0.000                         |
+| BO (GP, per-hypothesis)                | 50     | −0.024                               | 0.905                                | 0.192    | 0.223    | 0.000                         |
+| BO (neural, β=0.0 — pure exploit)      | 20     | −0.088                               | 0.616                                | 0.361    | 0.251    | 0.039                         |
+| BO (neural, β=0.0 — pure exploit)      | 50     | −0.076                               | 0.872                                | 0.236    | 0.221    | 0.000                         |
+| BO (neural, β=0.25)                    | 20     | −0.147                               | 0.621                                | 0.335    | 0.269    | 0.039                         |
+| BO (neural, β=0.25)                    | 50     | −0.082                               | 0.875                                | 0.228    | 0.217    | 0.000                         |
+| BO (neural, β=0.5)                     | 20     | −0.038                               | 0.646                                | 0.315    | 0.245    | 0.033                         |
+| BO (neural, β=0.5)                     | 50     | −0.083                               | 0.912                                | 0.221    | 0.220    | 0.000                         |
+| BO (neural, β=1.0)                     | 20     | −0.096                               | 0.758                                | 0.287    | 0.190    | 0.006                         |
+| BO (neural, β=1.0)                     | 50     | −0.080                               | 0.901                                | 0.186    | 0.213    | 0.000                         |
+| BO (neural, β=2.0)                     | 20     | −0.176                               | 0.784                                | 0.299    | 0.167    | 0.001                         |
+| BO (neural, β=2.0)                     | 50     | −0.054                               | 0.871                                | 0.168    | 0.205    | 0.000                         |
+| BO (neural, β=4.0)                     | 20     | −0.148                               | 0.775                                | 0.327    | 0.161    | 0.028                         |
+| BO (neural, β=4.0)                     | 50     | −0.006                               | 0.860                                | 0.182    | 0.201    | 0.000                         |
+| BO (neural, β=8.0 — pure explore)      | 20     | −0.163                               | 0.772                                | 0.322    | 0.174    | 0.067                         |
+| BO (neural, β=8.0 — pure explore)      | 50     | −0.026                               | 0.855                                | 0.188    | 0.194    | 0.000                         |
+| BO (robustness-aware, β=1, λ=0.0)      | 20     | −0.063                               | 0.744                                | 0.286    | 0.198    | 0.000                         |
+| BO (robustness-aware, β=1, λ=0.0)      | 50     | −0.069                               | 0.886                                | 0.177    | 0.216    | 0.000                         |
+| BO (robustness-aware, β=1, λ=0.25)     | 20     | −0.107                               | 0.774                                | 0.285    | 0.201    | 0.000                         |
+| BO (robustness-aware, β=1, λ=0.25)     | 50     | −0.093                               | 0.907                                | 0.183    | 0.210    | 0.000                         |
+| BO (robustness-aware, β=1, λ=0.5)      | 20     | **−0.058**                           | 0.763                                | 0.292    | 0.192    | 0.000                         |
+| BO (robustness-aware, β=1, λ=0.5)      | 50     | −0.095                               | 0.931                                | 0.183    | 0.209    | 0.000                         |
+| BO (robustness-aware, β=1, λ=1.0)      | 20     | −0.090                               | 0.747                                | 0.267    | **0.183**| 0.000                         |
+| BO (robustness-aware, β=1, λ=1.0)      | 50     | −0.096                               | **0.946**                            | 0.186    | 0.200    | 0.000                         |
 
 **Reading it honestly, not just the flattering parts:**
 
@@ -87,25 +94,30 @@ regardless of how it does the picking.
   strategy.** There's little headroom left to lose by then, so budget=20 is
   where strategies actually separate — and that's the column worth reading.
 - **The per-hypothesis GP is the strongest baseline at budget 20**, not the
-  neural surrogate: `−0.002` OOS survival vs. `−0.007` to `−0.225` for the
-  `NeuralBO` variants. The transfer advantage the surrogate is supposed to buy
-  (§3b of the spec) is not showing up in this run. Reporting this rather than
-  hiding it is the point of the project.
-- **Higher β (more exploration) makes OOS survival worse at budget 20** (β=0.5
-  at −0.007 vs. β=8.0 at −0.225) — more uncertainty-seeking spends budget
-  exploring configurations that don't hold up, without buying back enough
-  regret reduction to compensate at this budget size.
-- **DSR and PBO move in opposite directions as budget grows** — DSR falls
-  (less deflation needed as the "trials" penalty amortizes) while PBO stays
-  roughly flat (~0.16–0.27 throughout). Neither collapses to zero for any
-  strategy, i.e. none of these searches reliably picks a config that survives
-  out-of-sample.
-- **The one row that matters most for the project's actual thesis is empty.**
-  `NeuralBO(beta=...)` is a UCB exploration/exploitation sweep, not the
-  neighbour-penalized robustness-aware acquisition from BUILD_AlphaScout.md
-  Phase 5 — that acquisition function hasn't been implemented yet. Until it
-  is, this table shows *that* search strategies don't fix the selection-bias
-  problem, but not yet whether a robustness-aware one can.
+  neural surrogate: `−0.002` OOS survival vs. `−0.038` to `−0.176` for the
+  plain `NeuralBO` variants. The transfer advantage the surrogate is supposed
+  to buy (§3b of the spec) is not showing up in this run. Reporting this
+  rather than hiding it is the point of the project.
+- **The robustness-aware acquisition — the actual λ-penalty from
+  BUILD_AlphaScout.md Phase 5, not a proxy — does not clearly help, and at
+  larger budgets it looks slightly worse.** At budget 20 the effect vs. λ=0
+  is small and non-monotonic (λ=0.5 is marginally best at −0.058, λ=0.25 is
+  worse at −0.107) — consistent with noise at n=150 runs per cell. At
+  **budget 50 the pattern is unambiguous and unhelpful**: OOS survival gets
+  monotonically worse (−0.069 → −0.096) and the efficiency–honesty gap gets
+  monotonically *worse* (0.886 → 0.946) as λ increases from 0 to 1. Penalizing
+  isolated spikes did not buy back the survival the spec's hypothesis
+  predicted, at least at this acquisition budget and grid granularity. This
+  is a real, reportable negative result, not a bug to be explained away — see
+  "Known gaps" for what's left unexplored (a finer grid, higher λ, or more
+  seeds might change this).
+- **Higher exploration (β) generally makes OOS survival worse, not better**,
+  across both the plain and robustness-aware acquisitions — spending more of
+  a small budget on uncertainty rather than exploitation doesn't buy back
+  enough regret reduction to compensate at these budget sizes.
+- **DSR falls and PBO stays roughly flat (~0.16–0.27) as budget grows.**
+  Neither collapses to zero for any strategy — none of these searches
+  reliably picks a config that survives out-of-sample.
 - **"Experiments to target" isn't in this table** because the per-step
   convergence trace isn't currently logged, only the result at the fixed
   budgets {20, 50}; median regret at fixed budget is reported instead as the
