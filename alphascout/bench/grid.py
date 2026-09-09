@@ -3,9 +3,12 @@ from typing import Iterator
 
 from alphascout.grammar.hypotheses import Hypothesis
 
+# Backtest grid options
 DECAY_VALUES = [1, 2, 4, 8]
 TRUNCATION_VALUES = [0.005, 0.01, 0.05, 0.08]
 NEUTRALIZATION_VALUES = ['none', 'sector', 'subindustry']
+TRUNCATION_VALUES = [0.001, 0.0025, 0.005, 0.01]  # Calibrated to actual signal weight distribution
+NEUTRALIZATION_VALUES = ['none']  # 'sector', 'subindustry' removed until PIT data exists for NSE
 UNIVERSE_VALUES = ['top1000', 'top500']
 
 def generate_grid(hypothesis: Hypothesis) -> Iterator[dict]:

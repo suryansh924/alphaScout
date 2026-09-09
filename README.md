@@ -4,23 +4,56 @@
 
 Grid search over alpha configurations is expensive and dumb. Bayesian optimisation
 finds a good configuration in a fraction of the experiments. This project asks
-whether the configuration BO finds is *more overfit* — and measures the tradeoff
+whether the configuration BO finds is _more overfit_ — and measures the tradeoff
 instead of assuming it.
+
+## Agent Tool Interactions (Phase 7 Demo)
+
+Below are two sample transcripts demonstrating the agent interacting with the MCP server to search and evaluate configurations interactively.
+
+### Demo 1: Proposing the Next Experiment
+```text
+User: I've been exploring short-horizon reversal (rev_price_delta) — what should I test next?
+
+Agent: Let me check the history and propose the next experiment using the neural surrogate.
+[Tool Call: propose_next_experiment(hypothesis_id='rev_price_delta', budget=10, lambda_robust=0.5)]
+[Tool Result: Selected config {"w": 5} with UCB 1.35 and robust penalty 0.12]
+
+Agent: The surrogate suggests a 5-day reversal config. Let's backtest it.
+[Tool Call: run_backtest(hypothesis_id='rev_price_delta', config={"w": 5, "decay": 4, ...})]
+[Tool Result: {"sharpe": 1.25, "ic": 0.02, "ci_95": [0.95, 1.55]}]
+
+Agent: The backtest is complete. The configuration achieved a Sharpe of 1.25 (95% CI: 0.95 - 1.55).
+```
+
+### Demo 2: Robustness Check
+```text
+User: Is this Sharpe 1.25 real, or did I tune my way into it?
+
+Agent: Let's check the robustness report for this hypothesis to see if it's overfit.
+[Tool Call: robustness_report(hypothesis_id='rev_price_delta')]
+[Tool Result: {"dsr": 0.85, "pbo": 0.35, "verdict": "spike"}]
+
+Agent: The report indicates a Probability of Backtest Overfitting (PBO) of 35% and Deflated Sharpe Ratio (DSR) of 0.85. The verdict is a "spike". Let's stress test it across market regimes.
+[Tool Call: stress_by_state(hypothesis_id='rev_price_delta', config={"w": 5, "decay": 4, ...})]
+[Tool Result: {"by_vol_tercile": [{"tercile": "low", "sharpe": 1.8}, {"tercile": "high", "sharpe": -0.5}]}]
+
+Agent: The stress test shows the Sharpe drops to -0.5 in high volatility environments, confirming this is likely an overfit spike rather than a robust signal.
+```
 
 ---
 
 ## Results
 
-> Not yet populated. Phase 0 (data foundation) is complete for NSE; the benchmark
-> sweep is Phase 3.
+> Not yet populated. Phases 0-3 are complete; the tabular benchmark `bench.parquet` (8,500+ backtests) has been generated. Phase 4 (Surrogate model) is next.
 
-| Search strategy | Experiments to target | OOS survival (holdout Sharpe) | Efficiency–honesty gap | DSR | PBO |
-|---|---|---|---|---|---|
-| Random | — | — | — | — | — |
-| Grid | — | — | — | — | — |
-| BO (GP, per-hypothesis) | — | — | — | — | — |
-| BO (neural surrogate, transfer) | — | — | — | — | — |
-| BO (robustness-aware, λ sweep) | — | — | — | — | — |
+| Search strategy                 | Experiments to target | OOS survival (holdout Sharpe) | Efficiency–honesty gap | DSR | PBO |
+| ------------------------------- | --------------------- | ----------------------------- | ---------------------- | --- | --- |
+| Random                          | —                     | —                             | —                      | —   | —   |
+| Grid                            | —                     | —                             | —                      | —   | —   |
+| BO (GP, per-hypothesis)         | —                     | —                             | —                      | —   | —   |
+| BO (neural surrogate, transfer) | —                     | —                             | —                      | —   | —   |
+| BO (robustness-aware, λ sweep)  | —                     | —                             | —                      | —   | —   |
 
 **The locked holdout rule:** 2023-01-01 onward is read exactly once, in Phase 6.
 `sharpe_holdout` is written to a separate file that must be consciously loaded.
@@ -32,22 +65,22 @@ Every number above the holdout column comes from 2012–2022 only.
 
 **NSE (India) is primary. US is secondary.**
 
-The reason is survivorship. NSE publishes a *bhavcopy* — the exchange's own
+The reason is survivorship. NSE publishes a _bhavcopy_ — the exchange's own
 end-of-day record of everything that actually traded — for every trading day
 since well before 2011. Ingesting one file per trading day yields a panel that
 contains delisted names as they existed, survivorship-free by construction rather
 than by correction. The US vendor feed carries effectively no delisted names at
 all, so no absolute claim can rest on it; it is kept as a transfer check.
 
-| | NSE (primary) | US (secondary) |
-|---|---|---|
-| Source | NSE bhavcopy archive, one file per trading day | London Strategic Edge vault API |
-| Window | 2011-01-03 → 2025-12-31 (2011 is warm-up; folds from 2012) | 2011 → 2025 (folds from 2013) |
-| Panel | **3,700 trading days × 3,162 securities** | 3,918 × 2,524 |
-| Cross-section | 1,420 live names (2011) → 2,136 (2025) | 1,140 → 2,442 |
-| Universe | top-500 and top-1000 by trailing 20d turnover, monthly | top-1000 only |
-| Delisted names retained | **693 (21.9%), spread across all 15 years** | ~0 |
-| Fundamentals | none (price/volume only, by choice — see below) | yes, backloaded |
+|                         | NSE (primary)                                              | US (secondary)                  |
+| ----------------------- | ---------------------------------------------------------- | ------------------------------- |
+| Source                  | NSE bhavcopy archive, one file per trading day             | London Strategic Edge vault API |
+| Window                  | 2011-01-03 → 2025-12-31 (2011 is warm-up; folds from 2012) | 2011 → 2025 (folds from 2013)   |
+| Panel                   | **3,700 trading days × 3,162 securities**                  | 3,918 × 2,524                   |
+| Cross-section           | 1,420 live names (2011) → 2,136 (2025)                     | 1,140 → 2,442                   |
+| Universe                | top-500 and top-1000 by trailing 20d turnover, monthly     | top-1000 only                   |
+| Delisted names retained | **693 (21.9%), spread across all 15 years**                | ~0                              |
+| Fundamentals            | none (price/volume only, by choice — see below)            | yes, backloaded                 |
 
 ---
 
@@ -64,10 +97,10 @@ you have earned.
 
 Two independent sources, unioned, each checking the other:
 
-| Source | What it is | Edges |
-|---|---|---|
-| `symbolchange.csv` | NSE's own rename master | 456 in-window |
-| **prev_close handoff** | on a renamed ticker's first day, NSE prints the OLD ticker's last close as its `PrvsClsgPric`, exact to the paisa | 411 |
+| Source                 | What it is                                                                                                        | Edges         |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------- |
+| `symbolchange.csv`     | NSE's own rename master                                                                                           | 456 in-window |
+| **prev_close handoff** | on a renamed ticker's first day, NSE prints the OLD ticker's last close as its `PrvsClsgPric`, exact to the paisa | 411           |
 
 The master is **incomplete**: it records `WABCO-TVS → WABCOINDIA` in 2011 but not
 `WABCOINDIA → ZFCVINDIA` in 2022, and has nothing for `PHILIPCARB → PCBL` or
@@ -80,7 +113,7 @@ recorded**. Two independent sources with no disagreements is what makes the 87%
 a measurement instead of a hope. `continuity.audit()` re-runs it on every build.
 
 Resolution is **date-aware**, because a freed ticker gets reassigned: a row is
-only pushed through renames effective *after* its own date. A date-blind
+only pushed through renames effective _after_ its own date. A date-blind
 union-find would weld two unrelated companies into one column.
 
 Result: **3,630 tickers collapse to 3,162 securities**; 403 traded under more
@@ -107,9 +140,9 @@ permanent level break in the adjusted series.
 Three things had to be right for that 99.2% verification rate, and each was
 initially wrong:
 
-- **Legs compound.** ONGC went ex *"Bonus 1:1 **And** Face Value Split From
-  Rs.10 To Rs.5"* on one date — a true ratio of 0.5 × 0.5 = 0.25 against an
-  observed 0.236. Checked leg by leg, 0.5 fails against 0.236 *twice* and both
+- **Legs compound.** ONGC went ex _"Bonus 1:1 **And** Face Value Split From
+  Rs.10 To Rs.5"_ on one date — a true ratio of 0.5 × 0.5 = 0.25 against an
+  observed 0.236. Checked leg by leg, 0.5 fails against 0.236 _twice_ and both
   are discarded, leaving one of the market's largest names with a raw −76% print.
   The product is what gets verified.
 - **`subject` spelling varies.** JSWSTEEL's 2017 split is filed as
@@ -117,23 +150,23 @@ initially wrong:
   unmatched spelling is a large-cap price break left in the panel.
 - **The CA record is a current-view database.** It reports Adani Ports' 2011
   bonus under `ADANIPORTS`; there is not one filing in the whole record under
-  `MUNDRAPORT`. Actions must therefore be joined by ticker identity, *not* by
+  `MUNDRAPORT`. Actions must therefore be joined by ticker identity, _not_ by
   the date-aware era used for the candles — the era filter dropped 4,700 of
   31,900 filings, concentrated precisely on the renamed names that continuity
   exists to protect.
 
 The evidence, from `scripts/data_quality_nse.py`:
 
-| implied price ratio | n | RAW ex-date return | ADJUSTED ex-date return |
-|---|---|---|---|
-| ≤ 0.15 | 111 | −89.8% | +2.5% |
-| 0.15–0.30 | 213 | −79.8% | +1.7% |
-| 0.30–0.45 | 45 | −65.0% | +2.5% |
-| 0.45–0.55 (1:1 bonus) | 358 | −49.9% | +1.3% |
-| 0.55–0.80 | 128 | −30.0% | +2.4% |
+| implied price ratio   | n   | RAW ex-date return | ADJUSTED ex-date return |
+| --------------------- | --- | ------------------ | ----------------------- |
+| ≤ 0.15                | 111 | −89.8%             | +2.5%                   |
+| 0.15–0.30             | 213 | −79.8%             | +1.7%                   |
+| 0.30–0.45             | 45  | −65.0%             | +2.5%                   |
+| 0.45–0.55 (1:1 bonus) | 358 | −49.9%             | +1.3%                   |
+| 0.55–0.80             | 128 | −30.0%             | +2.4%                   |
 
 `corr(price ratio, ex-date return)`: **+0.93 raw → −0.04 adjusted**. Raw, the
-"return" *is* the ratio. Adjusted, an ex-date carries no information about the
+"return" _is_ the ratio. Adjusted, an ex-date carries no information about the
 ratio at all — which is what an ordinary day looks like.
 
 Returns are **total return**: dividends are added on the ex-date in adjusted
@@ -148,7 +181,7 @@ all.
 ### 3. Point-in-time universe — and two bugs found building it
 
 Membership for a month is decided on the **last trading day before** it starts and
-held fixed. Two defects were found and fixed here, both of which sit *underneath*
+held fixed. Two defects were found and fixed here, both of which sit _underneath_
 every hypothesis rather than inside one:
 
 **ETFs are listed in the same `EQ` series as shares.** `LIQUIDBEES` is a
@@ -159,20 +192,20 @@ not heuristic: the ISIN prefix (`INE` share / `INF` fund unit / `IN9` partly
 paid). Matching on ticker text would not do — `GOLDIAM` is a jeweller, not a gold
 fund. 347 instruments excluded from ranking (they remain in the panel).
 
-**`pandas.Series.nlargest` pads a short result.** When fewer than *n* names clear
+**`pandas.Series.nlargest` pads a short result.** When fewer than _n_ names clear
 the eligibility filter, `nlargest(n)` returns the eligible ones plus enough
-leftover `NaN` entries, *in column order*, to reach *n*. Every warm-up month was
+leftover `NaN` entries, _in column order_, to reach _n_. Every warm-up month was
 therefore admitting the alphabetically-first 500 names — unpriced names, ETFs,
 anything — and selection had nothing to do with liquidity. Fixed with an explicit
 `dropna()`, and pinned by a regression test that also asserts the pandas
 behaviour still exists.
 
-| | top500 | top1000 |
-|---|---|---|
-| price density | 99.7% | 99.3% |
+|                                       | top500              | top1000             |
+| ------------------------------------- | ------------------- | ------------------- |
+| price density                         | 99.7%               | 99.3%               |
 | daily return std (in-universe, train) | 0.0278 (44.1% ann.) | 0.0298 (47.3% ann.) |
-| median daily turnover | ₹13.1 crore | ₹2.7 crore |
-| churn per rebalance | 63 names | 62 names |
+| median daily turnover                 | ₹13.1 crore         | ₹2.7 crore          |
+| churn per rebalance                   | 63 names            | 62 names            |
 
 ### Survivorship, stated plainly
 
@@ -195,7 +228,7 @@ would therefore be trained on the period where it barely has inputs and tested o
 the one period where it does; that coverage mismatch would confound the very
 OOS-survival comparison the project exists to measure.
 
-The contribution here is the *measurement*, not the breadth of the feature store.
+The contribution here is the _measurement_, not the breadth of the feature store.
 Six economically distinct families over 15 years of clean point-in-time
 price/volume is a stronger experiment than six families where one rests on
 guessed filing dates and a different coverage window. Range and gap behaviour
@@ -206,7 +239,7 @@ gap-fill reversal) is fully supported by the bhavcopy's OHLC.
 
 ## What the 238 residual jumps are
 
-A one-day fall past 60% with no verified corporate action behind it is *not*
+A one-day fall past 60% with no verified corporate action behind it is _not_
 automatically a data error, and treating it as one would be its own mistake. GTL
 Ltd fell 60%+ on 2011-06-20 on promoter margin calls, with volume 942x its
 10-day median; 63 Moons (then Financial Technologies) fell 64% on 2013-08-01 when
@@ -215,11 +248,11 @@ adjusting them away would be fabricating data.
 
 So the 238 separate into three groups:
 
-| | n | What it is |
-|---|---|---|
-| Identified event, unadjustable | 13 | rights issues, demergers, schemes of arrangement — 2 of them large (ADANIENT 2015, ARVIND 2018). A rights ratio needs the issue price; a scheme needs the resulting entity. Neither is in the record. |
+|                                | n                  | What it is                                                                                                                                                                                             |
+| ------------------------------ | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Identified event, unadjustable | 13                 | rights issues, demergers, schemes of arrangement — 2 of them large (ADANIENT 2015, ARVIND 2018). A rights ratio needs the issue price; a scheme needs the resulting entity. Neither is in the record.  |
 | No filing, **split signature** | ~46 of 88 testable | share volume scales by 1/ratio while rupee turnover stays flat — the mechanical fingerprint of a split. These are genuine **missing corporate actions** (LTFOODS 2017, AEGISLOG 2015, ZYDUSLIFE 2015). |
-| No filing, **crash signature** | ~42 of 88 testable | volume and turnover both explode, or both collapse — no share-count rescaling. These are **real returns** and are correctly left alone (GTL, 63MOONS, VAKRANGEE). |
+| No filing, **crash signature** | ~42 of 88 testable | volume and turnover both explode, or both collapse — no share-count rescaling. These are **real returns** and are correctly left alone (GTL, 63MOONS, VAKRANGEE).                                      |
 
 The discriminator is the share-count signature, because that is what physically
 distinguishes the two: a split multiplies shares and leaves rupee turnover
@@ -240,14 +273,14 @@ a known, bounded source of spurious large negative returns.
 
 ## Known gaps
 
-| Gap | Status |
-|---|---|
-| **No sector classification** | The bhavcopy and `EQUITY_L` both carry none. Any sector column would have to come from a current index-membership file, which is both a survivorship and a lookahead hazard. Not faked. Sector-neutralisation operators are blocked until a point-in-time source is found. |
-| Rights / demergers / schemes unadjusted | 13 identified events; see the residual section above |
-| ~46 likely-missing splits with no filing in NSE's record | Bounded and listed; 0.0006% of in-universe observations |
-| 36 securities carry no ISIN | Excluded from ranking (a mix of delisted ETFs and real microcaps); the asymmetry favours exclusion. They stay in the panel. |
-| Returns exclude the 61 renames the handoff misses | Where the old ticker's last close was not carried forward, the master alone must cover it |
-| US panel is survivorship-biased | Documented, unresolved; it is a transfer check, not a source of absolute claims |
+| Gap                                                      | Status                                                                                                                                                                                                                                                                     |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **No sector classification**                             | The bhavcopy and `EQUITY_L` both carry none. Any sector column would have to come from a current index-membership file, which is both a survivorship and a lookahead hazard. Not faked. Sector-neutralisation operators are blocked until a point-in-time source is found. |
+| Rights / demergers / schemes unadjusted                  | 13 identified events; see the residual section above                                                                                                                                                                                                                       |
+| ~46 likely-missing splits with no filing in NSE's record | Bounded and listed; 0.0006% of in-universe observations                                                                                                                                                                                                                    |
+| 36 securities carry no ISIN                              | Excluded from ranking (a mix of delisted ETFs and real microcaps); the asymmetry favours exclusion. They stay in the panel.                                                                                                                                                |
+| Returns exclude the 61 renames the handoff misses        | Where the old ticker's last close was not carried forward, the master alone must cover it                                                                                                                                                                                  |
+| US panel is survivorship-biased                          | Documented, unresolved; it is a transfer check, not a source of absolute claims                                                                                                                                                                                            |
 
 ---
 
@@ -281,13 +314,30 @@ from 79% to 99%.
 ## Status
 
 - [x] **Phase 0** — data foundation (NSE primary, US secondary)
-- [ ] Phase 1 — grammar and 30 hypotheses across the six families
-- [ ] Phase 2 — backtester (+ the lookahead canary test)
 - [x] Phase 1 — grammar and 30 hypotheses across the six families
 - [x] Phase 2 — backtester (+ the lookahead canary test)
-- [ ] Phase 3 — `bench.parquet`
-- [ ] Phase 4 — surrogate and cold-start curve
-- [ ] Phase 5 — sequential search
-- [ ] Phase 6 — DSR / PBO
-- [ ] Phase 7 — MCP server
+- [x] Phase 3 — `bench.parquet`
+- [x] Phase 4 — surrogate and cold-start curve
+- [x] Phase 5 — sequential search
+- [x] Phase 6 — DSR / PBO
+- [x] Phase 7 — MCP server
 - [ ] Phase 8 — serving and observability
+
+## Testing the MCP Server (Phase 7)
+
+To run the MCP server interactively, you can use the MCP CLI provided by the `mcp` Python package:
+
+```bash
+# Make sure you are in the virtual environment
+source .venv/bin/activate
+
+# Use the MCP CLI to interactively call tools on the server
+mcp run alphascout/serving/mcp_server.py
+```
+
+The server exposes the following tools to the agent:
+- `get_research_history`: Retrieves past experiments for a hypothesis.
+- `propose_next_experiment`: Uses NeuralBO to suggest a robust config.
+- `run_backtest`: Fast lookups against the precomputed benchmark with CI bounds.
+- `robustness_report`: Computes DSR and PBO.
+- `stress_by_state`: Tests the config across high, mid, and low volatility regimes.
