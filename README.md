@@ -1,6 +1,37 @@
 # AlphaScout
 
-**Sequential alpha research engine — does search efficiency buy you overfitting?**
+[![CI](https://github.com/suryansh924/alphaScout/actions/workflows/ci.yml/badge.svg)](https://github.com/suryansh924/alphaScout/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Dashboard](https://img.shields.io/badge/results-dashboard-2ea44f.svg)](https://suryansh924.github.io/alphaScout/)
+
+**Does Bayesian optimisation find a trading edge faster than random search?** I planted
+edges of known size into 15 years of survivorship-free Indian equity data (and a US
+panel), ran seven search strategies over 30 alpha hypotheses, and checked which ones
+find the edge. **Mostly no: GP-BO only wins clearly when the edge has a smooth slope
+around it.** On a realistic plant, no method's pick is shown to beat random out of sample.
+
+![GP-BO beats random only when the planted edge has a slope around it](data/control/results/us_sweep.png)
+
+| Question | Answer |
+| --- | --- |
+| GP-BO vs random, realistic plant (NSE + US, 6 arms) | 1 to 8 fewer experiments on average; none significant after Holm correction (the test could only detect gaps of 13+) |
+| GP-BO vs random, smooth bump planted on the Sharpe surface | 15 to 56 fewer experiments, significant from width 0.10 up |
+| TPE, SMAC, noisy-EI vs random (US) | TPE wins at +0.5 (p = 0.048) and +2.0 (p = 0.002); SMAC and noisy EI not established |
+| Out-of-sample Sharpe of the picked config | no method shown better than random |
+
+**What is in the repo:** a survivorship-free NSE panel built from raw exchange files
+(3,162 securities, 693 delisted names kept, 852 of 859 corporate actions verified
+against printed prices) · 30 hypotheses × 512+ configs each · 7 search strategies with
+every step logged · an [analysis plan](docs/ANALYSIS_PLAN.md) committed before the
+runs, with amendments marked · paired bootstrap and sign-flip tests with Holm correction
+and a power analysis · a pytest suite, including a lookahead canary · an MCP server and Docker image.
+
+[Interactive dashboard](https://suryansh924.github.io/alphaScout/) ·
+[Results in detail](#positive-control) · [Data pipeline](#markets) · [Reproduce](#reproduce)
+
+---
+
+## Summary
 
 Grid search over alpha configurations is expensive. Bayesian optimisation is meant
 to find a good configuration in fewer experiments. This project tests that against
@@ -22,7 +53,7 @@ to give better out-of-sample Sharpe.
 
 [Analysis plan](docs/ANALYSIS_PLAN.md) (written before the results; the coarse
 grid was added afterwards, as amendment 1) ·
-[dashboard](docs/dashboard.html) (open the file in a browser) ·
+[dashboard](https://suryansh924.github.io/alphaScout/) ([source](docs/dashboard.html)) ·
 [data/control/results/](data/control/results/)
 
 **Reproducing these numbers.** Code and committed results are at `6f076b9`. From a
@@ -526,7 +557,7 @@ a known, bounded source of spurious large negative returns.
 ## Reproduce
 
 ```bash
-uv venv --python 3.12 .venv && uv pip install -e ".[dev]"
+uv venv --python 3.12 .venv && uv pip install -e ".[dev,surrogate,serve,bench]"   # pytest needs torch
 
 # --- NSE (primary) --------------------------------------------------------
 python -m alphascout.data.download_nse    # ~3,700 bhavcopies; paced, resumable
@@ -569,7 +600,10 @@ python scripts/build_dashboard.py
 that carries an ISIN for names that later delisted, and it lifts ISIN coverage
 from 79% to 99%.
 
-## Status
+## Build status
+
+The build stages below are separate from the research phases above (Phase 2 there
+is the follow-up study; stage 2 here is the backtester).
 
 - [x] **Phase 0** — data foundation (NSE primary, US secondary)
 - [x] Phase 1 — grammar and 30 hypotheses across the six families

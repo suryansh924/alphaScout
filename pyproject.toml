@@ -36,4 +36,4 @@ packages = ["alphascout"]
 line-length = 100
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "alphascout"]

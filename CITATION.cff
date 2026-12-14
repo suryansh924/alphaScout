@@ -1,0 +1,14 @@
+cff-version: 1.2.0
+message: "If you use this code or its results, please cite it as below."
+title: "AlphaScout: does Bayesian optimisation find a planted trading edge faster than random search?"
+authors:
+  - family-names: Dubey
+    given-names: Suryansh
+repository-code: "https://github.com/suryansh924/alphaScout"
+license: MIT
+date-released: 2026-12-14
+keywords:
+  - bayesian-optimization
+  - quantitative-finance
+  - backtest-overfitting
+  - nse

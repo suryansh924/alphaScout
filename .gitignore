@@ -12,3 +12,4 @@ data/universe/
 data/control/*/*.npz
 data/control/*/parts/
 data/control/phase2/*/parts/
+.agents/
