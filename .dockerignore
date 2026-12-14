@@ -1,0 +1,6 @@
+**
+!pyproject.toml
+!alphascout/**
+!data/surrogate/**
+!data/bench/bench_v2.parquet
+**/__pycache__

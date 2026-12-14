@@ -20,7 +20,7 @@ mcp = MCPServer("AlphaScout Research")
 
 # Globals for caching
 BENCH_DF = None
-AGENT_HISTORY_FILE = "data/agent_history.json"
+AGENT_HISTORY_FILE = os.environ.get("ALPHASCOUT_HISTORY", "data/agent_history.json")
 MARKET_DATA = None # Will load lazily for stress_by_state
 
 def _load_history() -> dict:
@@ -46,6 +46,24 @@ def get_research_history(hypothesis_id: str) -> str:
     history = _load_history()
     hyp_hist = history.get(hypothesis_id, {"experiments": [], "best_so_far": None})
     return json.dumps(hyp_hist, indent=2)
+
+
+def _find_config(rows: pd.DataFrame, config: dict) -> pd.DataFrame:
+    """Exact match only: by `config_hash`, or by every field the caller names.
+
+    A request that names no grid field, or a value the grid does not hold,
+    matches nothing -- never the nearest config.
+    """
+    if config.get("config_hash"):
+        return rows[rows["config_hash"] == config["config_hash"]]
+    columns = {"decay": "decay", "truncate": "truncation",
+               "neutralization": "neutralization", "universe": "universe"}
+    given = [k for k in columns if k in config]
+    if not given and "params" not in config:
+        return rows.iloc[0:0]
+    for key in given:
+        rows = rows[rows[columns[key]] == config[key]]
+    return rows[rows["params"].map(json.loads) == config.get("params", {})]
 
 
 @mcp.tool()
@@ -107,13 +125,14 @@ def run_backtest(hypothesis_id: str, config: str, mode: Literal["benchmark", "re
         fwd_returns = np.full_like(returns, np.nan)
         fwd_returns[:-1] = returns[1:]
         
-        ic_res = ic(res["raw_signal"], fwd_returns)
-        
         mkt_config = asc_config.market("nse")
         train_start = pd.Timestamp(mkt_config.train_start)
         holdout_start = pd.Timestamp(mkt_config.holdout_start)
         
         mask = (dates >= train_start) & (dates < holdout_start)
+        # The last train day's forward return is the first holdout day: drop it.
+        ic_mask = mask & np.append(mask[1:], False)
+        ic_res = ic(res["raw_signal"][ic_mask], fwd_returns[ic_mask])
         pnl = res["pnl"][mask]
         turnover_daily = res["turnover"][mask]
         
@@ -160,33 +179,15 @@ def run_backtest(hypothesis_id: str, config: str, mode: Literal["benchmark", "re
         return json.dumps(output_res, indent=2)
         
     df = _get_bench()
-    
-    config_hash = config_dict.get("config_hash")
-    if config_hash is None:
-        import hashlib
-        config_hash_computed = hashlib.md5(f"{hypothesis_id}_{json.dumps(config_dict, sort_keys=True)}".encode()).hexdigest()
-        row = df[(df["hypothesis_id"] == hypothesis_id) & (df["config_hash"] == config_hash_computed)]
-        
-        # Fallback to attribute matching if hash fails
-        if len(row) == 0:
-            params_str = json.dumps(config_dict.get("params", {}))
-            row = df[
-                (df["hypothesis_id"] == hypothesis_id) & 
-                (df["decay"] == config_dict.get("decay", 4)) &
-                (df["neutralization"] == config_dict.get("neutralization", "none")) &
-                (df["universe"] == config_dict.get("universe", "top1000"))
-            ]
-            if len(row) > 0:
-                config_hash = row.iloc[0]["config_hash"]
-        else:
-            config_hash = config_hash_computed
-    else:
-        row = df[(df["hypothesis_id"] == hypothesis_id) & (df["config_hash"] == config_hash)]
-        
+    row = _find_config(df[df["hypothesis_id"] == hypothesis_id], config_dict)
     if len(row) == 0:
         return json.dumps({"error": f"Configuration {config_dict} not found in the grid."})
-        
+    if len(row) > 1:
+        return json.dumps({"error": f"Configuration {config_dict} is ambiguous: "
+                                    f"{len(row)} grid rows match. Give every field."})
+
     row = row.iloc[0]
+    config_hash = row["config_hash"]
     
     # Calculate empirical CI based on folds
     fold_sharpes = [row[f"sharpe_fold_{i}"] for i in range(1, 7)]
@@ -405,20 +406,13 @@ def stress_by_state(hypothesis_id: str, config: str) -> str:
         # We need universe mask. Let's just use a dummy or load top1000
         # For a quick stress test, we'll just run backtest on the signal directly without universe mask
         # or load universe top1000
-        u_path = asc_config.market("nse").universe / f"top1000.parquet"
+        u_path = asc_config.market("nse").universe / f"{config_dict.get('universe', 'top1000')}.parquet"
         if os.path.exists(u_path):
             univ_mask = pd.read_parquet(u_path).values
             signal = np.where(univ_mask, signal, np.nan)
             
-        c = config_dict
-        if "decay" not in c:
-            # fill defaults if missing
-            c["decay"] = 4
-            c["truncate"] = 0.01
-            c["neutralization"] = "none"
-            c["costs_bps"] = 5.0
-            c["delay"] = 1
-            c["winsorize_mad"] = 4.0
+        c = {"decay": 4, "truncate": 0.01, "neutralization": "none", "costs_bps": 5.0,
+             "delay": 1, "winsorize_mad": 4.0, **config_dict}
             
         res = run_engine_backtest(signal, returns, c)
         pnl = res["pnl"]

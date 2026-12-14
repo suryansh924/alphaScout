@@ -9,3 +9,5 @@ data/panel/
 data/bench/
 data/universe/
 .env
+data/control/*/*.npz
+data/control/*/parts/

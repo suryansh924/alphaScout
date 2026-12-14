@@ -1,0 +1,9 @@
+a,b,metric,n,diff,ci_lo,ci_hi,p,budget,p_holm
+GaussianProcessBO,RandomSearch,sharpe_oos,30,0.0561,0.0100,0.1070,0.0335,20,0.2682
+NeuralBO_beta_0.5,RandomSearch,sharpe_oos,30,0.0205,-0.1541,0.1947,0.8225,20,1.0000
+NeuralBO_beta_0.5,GaussianProcessBO,sharpe_oos,30,-0.0356,-0.1959,0.1181,0.6676,20,1.0000
+RobustAcquisitionBO_beta_1.0_lam_1.0,RobustAcquisitionBO_beta_1.0_lam_0.0,sharpe_oos,30,-0.0275,-0.1087,0.0482,0.5126,20,1.0000
+GaussianProcessBO,RandomSearch,sharpe_oos,30,-0.0132,-0.0537,0.0252,0.5419,50,1.0000
+NeuralBO_beta_0.5,RandomSearch,sharpe_oos,30,-0.0725,-0.1747,0.0131,0.1576,50,1.0000
+NeuralBO_beta_0.5,GaussianProcessBO,sharpe_oos,30,-0.0593,-0.1592,0.0196,0.2406,50,1.0000
+RobustAcquisitionBO_beta_1.0_lam_1.0,RobustAcquisitionBO_beta_1.0_lam_0.0,sharpe_oos,30,-0.0263,-0.1205,0.0659,0.6054,50,1.0000

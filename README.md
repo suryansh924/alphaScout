@@ -2,48 +2,106 @@
 
 **Sequential alpha research engine — does search efficiency buy you overfitting?**
 
-Grid search over alpha configurations is expensive and dumb. Bayesian optimisation
-finds a good configuration in a fraction of the experiments. This project asks
-whether the configuration BO finds is _more overfit_ — and measures the tradeoff
-instead of assuming it.
+Grid search over alpha configurations is expensive. Bayesian optimisation is meant
+to find a good configuration in fewer experiments. This project tests that against
+a known answer: plant an edge of known size, then see which search strategy finds
+it and whether it survives out of sample.
 
-## Agent Tool Interactions (Phase 7 Demo)
-
-Below are two sample transcripts demonstrating the agent interacting with the MCP server to search and evaluate configurations interactively.
-
-### Demo 1: Proposing the Next Experiment
-```text
-User: I've been exploring short-horizon reversal (rev_price_delta) — what should I test next?
-
-Agent: Let me check the history and propose the next experiment using the neural surrogate.
-[Tool Call: propose_next_experiment(hypothesis_id='rev_price_delta', budget=10, lambda_robust=0.5)]
-[Tool Result: Selected config {"w": 5} with UCB 1.35 and robust penalty 0.12]
-
-Agent: The surrogate suggests a 5-day reversal config. Let's backtest it.
-[Tool Call: run_backtest(hypothesis_id='rev_price_delta', config={"w": 5, "decay": 4, ...})]
-[Tool Result: {"sharpe": 1.25, "ic": 0.02, "ci_95": [0.95, 1.55]}]
-
-Agent: The backtest is complete. The configuration achieved a Sharpe of 1.25 (95% CI: 0.95 - 1.55).
-```
-
-### Demo 2: Robustness Check
-```text
-User: Is this Sharpe 1.25 real, or did I tune my way into it?
-
-Agent: Let's check the robustness report for this hypothesis to see if it's overfit.
-[Tool Call: robustness_report(hypothesis_id='rev_price_delta')]
-[Tool Result: {"dsr": 0.85, "pbo": 0.35, "verdict": "spike"}]
-
-Agent: The report indicates a Probability of Backtest Overfitting (PBO) of 35% and Deflated Sharpe Ratio (DSR) of 0.85. The verdict is a "spike". Let's stress test it across market regimes.
-[Tool Call: stress_by_state(hypothesis_id='rev_price_delta', config={"w": 5, "decay": 4, ...})]
-[Tool Result: {"by_vol_tercile": [{"tercile": "low", "sharpe": 1.8}, {"tercile": "high", "sharpe": -0.5}]}]
-
-Agent: The stress test shows the Sharpe drops to -0.5 in high volatility environments, confirming this is likely an overfit spike rather than a robust signal.
-```
+**Result.** **GP-based BO does not reliably beat random search**, or a
+shuffled coarse-to-fine grid. It finds a planted +1.0 or +2.0 Sharpe edge in fewer
+experiments than a fixed-order grid sweep on both markets, which is a weak
+baseline. The neural surrogate is slower than the plain GP at +2.0. No difference
+between strategies in out-of-sample Sharpe holds on both markets.
 
 ---
 
-## Results
+## Positive control
+
+[Analysis plan](docs/ANALYSIS_PLAN.md) (written before the results; the coarse
+grid was added afterwards, as amendment 1) ·
+[dashboard](docs/dashboard.html) (open the file in a browser) ·
+[data/control/results/](data/control/results/)
+
+**Setup.** One config per hypothesis is chosen at random, and returns are changed to
+`r'[t] = r[t] + c * w*[t]`, where `w*` is that config's position. `c` is solved on
+the train window so that config gains +0.5, +1.0 or +2.0 annualised Sharpe.
+Correlated configs gain part of it, and the true gain of every config is known.
+Each hypothesis has 512+ configs; 30 hypotheses × 5 seeds; every one of 100
+experiments is logged. A run has **found** the edge when its current best in-sample
+pick has at least 90% of the largest true gain (about 6% of configs qualify).
+
+**The control works.** At 50 experiments, the out-of-sample Sharpe gained by GP-BO's
+pick, against the same config without the plant:
+
+| Planted (in-sample) | +0.5 | +1.0 | +2.0 |
+| ------------------- | ---- | ---- | ---- |
+| NSE, 2023–2025      | 0.34 | 0.74 | 2.10 |
+| US, 2023–2025       | 0.26 | 0.62 | 1.42 |
+
+**Experiments to find the edge** (mean; a run that never finds it counts as 100):
+
+| Market | Planted | GP-BO | Random | Coarse grid | Neural-BO | Robust-BO | Grid |
+| ------ | ------- | ----- | ------ | ----------- | --------- | --------- | ---- |
+| NSE    | +0.5    | 69    | 74     | 85          | 82        | 82        | 97   |
+| NSE    | +1.0    | 61    | 68     | 77          | 78        | 78        | 96   |
+| NSE    | +2.0    | 42    | 48     | 56          | 68        | 68        | 96   |
+| US     | +0.5    | 60    | 66     | 63          | 67        | 67        | 82   |
+| US     | +1.0    | 44    | 46     | 52          | 55        | 55        | 81   |
+| US     | +2.0    | 23    | 31     | 37          | 51        | 51        | 81   |
+
+**Grid** sweeps in a fixed axis order. **Coarse grid** visits the ends of every
+axis first, then keeps bisecting, in random order within each level.
+
+![US convergence](data/control/results/us_convergence.png)
+![NSE convergence](data/control/results/nse_convergence.png)
+
+**Which differences hold up.** Paired over 30 hypotheses, bootstrap CI and
+sign-flip test, Holm-corrected per market and metric; a claim needs adjusted
+p < 0.05.
+
+| Experiments to find         | +0.5 NSE / US | +1.0 NSE / US | +2.0 NSE / US |
+| --------------------------- | ------------- | ------------- | ------------- |
+| GP-BO faster than Grid      | yes / no      | yes / yes     | yes / yes     |
+| GP-BO faster than Coarse grid | no / no     | no / no       | no / no       |
+| Coarse grid differs from Random | no / no   | no / no       | no / no       |
+| GP-BO faster than Random    | no / no       | no / no       | no / no       |
+| Neural-BO slower than Random | no / no      | no / no       | yes / no      |
+| Neural-BO slower than GP-BO | no / no       | yes / no      | yes / yes     |
+| Robust-BO differs from Neural-BO | no / no  | no / no       | no / no       |
+
+For out-of-sample Sharpe at 50 experiments, GP-BO beats Grid on NSE at all three
+plant sizes and on US at none. On NSE at +2.0, Neural-BO is worse than both Random
+and GP-BO. With nothing planted, no comparison is significant on either market.
+
+**What this does and does not show.**
+
+- Beating the fixed-order grid is a low bar: 100 experiments cover only the first
+  few parameter values.
+- Against the coarse grid, GP-BO's mean is lower in all six planted arms (by 3 to
+  16 experiments), but no gap survives correction (smallest adjusted p = 0.13).
+  That is "not established", not "no difference": several raw p-values are near
+  0.01, and 30 hypotheses is a small sample.
+- With about 6% of configs qualifying, 50 random draws would almost always include
+  one. Random search finds it far less often than that because the pick is the best
+  *in-sample* config. Noise in the estimate, more than coverage, limits discovery.
+- The edge is persistent and linear by construction. This says nothing about edges
+  that decay, and signals are computed from the unperturbed panel.
+- NSE's 2023+ window had already been used. US 2023+ had not been read by any
+  search experiment here, but the US panel is survivorship-biased.
+- One planted config per hypothesis, one random draw of which config.
+
+---
+
+## MCP session
+
+[docs/mcp_session.md](docs/mcp_session.md) is a real session over stdio, recorded
+verbatim by `scripts/record_mcp_session.py`: six rounds of propose and backtest,
+then a robustness report and a stress test. The client is a script, not a
+language model.
+
+---
+
+## Earlier experiment (Phase 6, NSE, no positive control)
 
 Populated from `data/bo/phase6_results.json`: 30 held-out hypotheses (5-fold
 `GroupKFold` by `hypothesis_id`, so every test hypothesis is cold-start for its
@@ -51,12 +109,8 @@ fold's surrogate) × 5 seeds × budgets {20, 50}, replayed against `bench_v2.par
 — 150 runs per (strategy, budget) cell. `sharpe_oos` reads `sharpe_holdout`, the
 locked 2023+ file, exactly once, per the rule below.
 
-**Headline finding — the selection bias is the whole story.** Exhaustively
-grid-searching every configuration (~95 per hypothesis on average) and keeping
-the best in-sample Sharpe gives a mean **in-sample Sharpe of 0.89** and a mean
-**holdout Sharpe of −0.02**. Picking the best of ~95 noisy draws finds noise,
-not edge — and every search strategy below inherits roughly the same gap,
-regardless of how it does the picking.
+Exhaustively searching ~95 configs per hypothesis and keeping the best in-sample
+Sharpe gave a mean in-sample Sharpe of 0.89 and a mean holdout Sharpe of −0.02.
 
 | Strategy                             | Budget | OOS survival (mean holdout Sharpe) | Efficiency–honesty gap (IS − OOS) | Mean DSR | Mean PBO | Median regret vs. full grid |
 | -------------------------------------- | ------ | ------------------------------------ | ----------------------------------- | -------- | -------- | ---------------------------- |
@@ -88,44 +142,23 @@ regardless of how it does the picking.
 | BO (robustness-aware, β=1, λ=1.0)      | 20     | −0.090                               | 0.747                                | 0.267    | **0.183**| 0.000                         |
 | BO (robustness-aware, β=1, λ=1.0)      | 50     | −0.096                               | **0.946**                            | 0.186    | 0.200    | 0.000                         |
 
-**Reading it honestly, not just the flattering parts:**
+**None of the differences between strategies in this table is established.**
+Seeds are averaged within a hypothesis (n=30, not 150), and four comparisons at
+each budget were tested with a paired bootstrap and sign-flip test
+([data/bo/phase6_significance.csv](data/bo/phase6_significance.csv)): GP vs
+random, neural (β=0.5) vs random, neural vs GP, and λ=1.0 vs λ=0. After Holm
+correction none is significant (smallest adjusted p = 0.27). The earlier reading
+of this table, that the GP is the strongest baseline and that the robustness
+penalty hurts, is withdrawn. It also could not separate "search overfits" from
+"these hypotheses have no edge", which is what the positive control is for.
 
-- **At budget 50 (~53% of the average grid), median regret is ~0.000 for every
-  strategy.** There's little headroom left to lose by then, so budget=20 is
-  where strategies actually separate — and that's the column worth reading.
-- **The per-hypothesis GP is the strongest baseline at budget 20**, not the
-  neural surrogate: `−0.002` OOS survival vs. `−0.038` to `−0.176` for the
-  plain `NeuralBO` variants. The transfer advantage the surrogate is supposed
-  to buy (§3b of the spec) is not showing up in this run. Reporting this
-  rather than hiding it is the point of the project.
-- **The robustness-aware acquisition — the actual λ-penalty from
-  BUILD_AlphaScout.md Phase 5, not a proxy — does not clearly help, and at
-  larger budgets it looks slightly worse.** At budget 20 the effect vs. λ=0
-  is small and non-monotonic (λ=0.5 is marginally best at −0.058, λ=0.25 is
-  worse at −0.107) — consistent with noise at n=150 runs per cell. At
-  **budget 50 the pattern is unambiguous and unhelpful**: OOS survival gets
-  monotonically worse (−0.069 → −0.096) and the efficiency–honesty gap gets
-  monotonically *worse* (0.886 → 0.946) as λ increases from 0 to 1. Penalizing
-  isolated spikes did not buy back the survival the spec's hypothesis
-  predicted, at least at this acquisition budget and grid granularity. This
-  is a real, reportable negative result, not a bug to be explained away — see
-  "Known gaps" for what's left unexplored (a finer grid, higher λ, or more
-  seeds might change this).
-- **Higher exploration (β) generally makes OOS survival worse, not better**,
-  across both the plain and robustness-aware acquisitions — spending more of
-  a small budget on uncertainty rather than exploitation doesn't buy back
-  enough regret reduction to compensate at these budget sizes.
-- **DSR falls and PBO stays roughly flat (~0.16–0.27) as budget grows.**
-  Neither collapses to zero for any strategy — none of these searches
-  reliably picks a config that survives out-of-sample.
-- **"Experiments to target" isn't in this table** because the per-step
-  convergence trace isn't currently logged, only the result at the fixed
-  budgets {20, 50}; median regret at fixed budget is reported instead as the
-  efficiency proxy.
+This table used about 95 configs per hypothesis and computed PBO from six of the
+seven NSE folds (2022 was not saved).
 
-**The locked holdout rule:** 2023-01-01 onward is read exactly once, in Phase 6.
-`sharpe_holdout` is written to a separate file that must be consciously loaded.
-Every number above the holdout column comes from 2012–2022 only.
+**The NSE holdout is used up.** 2023-01-01 to 2025-12-31 was meant to be read
+once, in Phase 6. It was, and the table above has been looked at and acted on
+since. Any later NSE number on that window is a re-use, not an out-of-sample
+test, and is labelled so here. A new NSE claim needs data from 2026 onward.
 
 ---
 
@@ -372,7 +405,18 @@ python -m alphascout.data.panel
 python -m alphascout.data.universe --market us
 python scripts/data_quality.py
 
-pytest                                     # Phase 0 acceptance tests, both markets
+pytest
+
+# --- Positive control (after both panels are built) ------------------------
+uv pip install -e ".[dev,surrogate,serve]"
+export OMP_NUM_THREADS=1
+for m in nse us; do
+  python -m alphascout.control.oracle  --market $m   # ~20 min each, 8 cores
+  python -m alphascout.control.search  --market $m   # hours; resumes if interrupted
+  python -m alphascout.control.analyze --market $m
+done
+python -m alphascout.control.stats                   # re-test the Phase 6 table
+python scripts/build_dashboard.py
 ```
 
 `corpactions` must run before `continuity`: its filing record is the only source
@@ -389,19 +433,21 @@ from 79% to 99%.
 - [x] Phase 5 — sequential search
 - [x] Phase 6 — DSR / PBO
 - [x] Phase 7 — MCP server
-- [ ] Phase 8 — serving and observability
+- [x] Phase 8 — Docker image and results dashboard
 
-## Testing the MCP Server (Phase 7)
-
-To run the MCP server interactively, you can use the MCP CLI provided by the `mcp` Python package:
+## Running the MCP server
 
 ```bash
-# Make sure you are in the virtual environment
-source .venv/bin/activate
+docker build -t alphascout-mcp .      # needs data/bench/bench_v2.parquet
+docker run -i --rm alphascout-mcp     # stdio
 
-# Use the MCP CLI to interactively call tools on the server
-mcp run alphascout/serving/mcp_server.py
+# or without Docker
+python alphascout/serving/mcp_server.py
 ```
+
+`recompute` mode and `stress_by_state` also need `data/panel` and `data/universe`
+mounted; see the [Dockerfile](Dockerfile). The server uses the original ~95-config
+NSE bench, not the positive-control space.
 
 The server exposes the following tools to the agent:
 - `get_research_history`: Retrieves past experiments for a hypothesis.

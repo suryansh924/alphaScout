@@ -20,7 +20,7 @@ surrogate = [
     "torch>=2.2",
     "lightgbm>=4.0"
 ]
-serve = ["fastapi>=0.110", "uvicorn>=0.29", "pydantic>=2.6", "mcp>=1.2.0"]
+serve = ["fastapi>=0.110", "uvicorn>=0.29", "pydantic>=2.6", "mcp>=2"]
 dev = ["pytest>=8.0", "ruff>=0.3"]
 
 [build-system]

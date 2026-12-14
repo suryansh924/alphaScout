@@ -10,11 +10,11 @@ def compute_pbo(fold_sharpes_matrix: np.ndarray) -> float:
     Returns the probability that the IS-optimal config is in the bottom 50% OOS.
     """
     N, S = fold_sharpes_matrix.shape
-    assert S == 6, f"Expected 6 folds, got {S}"
+    assert S >= 2, f"Need at least 2 folds, got {S}"
     
-    # 20 combinations of 3 folds
+    # Half the folds in-sample, the rest out (6 folds -> 20 splits, 7 -> 35).
     fold_indices = list(range(S))
-    is_combinations = list(combinations(fold_indices, 3))
+    is_combinations = list(combinations(fold_indices, S // 2))
     
     overfit_count = 0
     
