@@ -10,7 +10,7 @@ delisted names, so no absolute claim can rest on it.
 Everything that differs between the two lives in a MarketConfig, so downstream
 code takes a market name and never hardcodes a path, a date, or a currency.
 
-HOLDOUT_START is the line the guide says you cross exactly once, in Phase 6.
+HOLDOUT_START is the line meant to be crossed exactly once, in Phase 6.
 """
 from __future__ import annotations
 
@@ -86,7 +86,7 @@ NSE = MarketConfig(
            ("2018-12-31", 2019), ("2019-12-31", 2020), ("2020-12-31", 2021),
            ("2021-12-31", 2022)],
     # NSE carries ~1,600 names with real turnover, so BOTH sizes are formable and
-    # the universe axis the guide asks for is genuinely available here.
+    # the universe axis is genuinely available here.
     universe_sizes={"top500": 500, "top1000": 1000},
     min_price=5.0,
     cost_bps=(5, 15, 30),

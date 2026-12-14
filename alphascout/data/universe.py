@@ -7,7 +7,7 @@ because selection happens before any signal is computed, that leak would sit
 underneath every hypothesis in the project rather than inside one of them.
 
 NSE (primary) supports both top500 and top1000: ~1,600 names carry real turnover
-in 2011 rising past 2,500 by 2025, so the universe axis the guide asks for is
+in 2011 rising past 2,500 by 2025, so the universe axis is
 genuinely formable here. The US panel supports only top1000 -- ~1,200 names have
 deep history -- which is one of the reasons NSE is now primary.
 """

@@ -6,7 +6,7 @@
 
 **Does Bayesian optimisation find a trading edge faster than random search?** I planted
 edges of known size into 15 years of survivorship-free Indian equity data (and a US
-panel), ran seven search strategies over 30 alpha hypotheses, and checked which ones
+panel), ran ten search strategies over 30 alpha hypotheses, and checked which ones
 find the edge. **Mostly no: GP-BO only wins clearly when the edge has a smooth slope
 around it.** On a realistic plant, no method's pick is shown to beat random out of sample.
 
@@ -21,9 +21,9 @@ around it.** On a realistic plant, no method's pick is shown to beat random out 
 
 **What is in the repo:** a survivorship-free NSE panel built from raw exchange files
 (3,162 securities, 693 delisted names kept, 852 of 859 corporate actions verified
-against printed prices) · 30 hypotheses × 512+ configs each · 7 search strategies with
-every step logged · an [analysis plan](docs/ANALYSIS_PLAN.md) committed before the
-runs, with amendments marked · paired bootstrap and sign-flip tests with Holm correction
+against printed prices) · 30 hypotheses × 512+ configs each · 10 search strategies with
+every step logged · an [analysis plan](docs/ANALYSIS_PLAN.md) written before the
+runs (the follow-up study's committed before them), with amendments marked · paired bootstrap and sign-flip tests with Holm correction
 and a power analysis · a pytest suite, including a lookahead canary · an MCP server and Docker image.
 
 [Interactive dashboard](https://suryansh924.github.io/alphaScout/) ·

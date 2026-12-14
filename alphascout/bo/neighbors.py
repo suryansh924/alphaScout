@@ -81,7 +81,7 @@ def robust_acquisition_scores(
     spike_penalty(c) = predicted_mean(c) - mean(predicted_mean(neighbours(c)))
 
     lam=0 recovers plain UCB (i.e. NeuralBO with the same beta) exactly, which
-    is the ablation the build guide asks for.
+    is the ablation.
     """
     scores = {}
     for c in unseen:

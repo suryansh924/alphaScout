@@ -113,7 +113,7 @@ def test_fundamentals_never_precede_filing():
 
 
 def test_placeholder_filing_dates_fall_back_to_the_lag():
-    """Guards the specific lookahead the guide calls the classic bug.
+    """Guards against the classic lookahead bug.
 
     Only ~28% of rows carry a filing_date and about half of those equal the
     fiscal period end -- a placeholder. Believing one would make a report
