@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AlphaScout: can smart search beat random guessing?</title>
+<style>
+:root{color-scheme:light;--bg:#f6f6f3;--card:#fff;--ink:#191919;--muted:#66665f;--line:#e6e6e0;
+  --gp:#257de0;--tpe:#f47230;--nei:#00b894;--rnd:#9a9a93}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#111110;--card:#191919;--ink:#efefef;
+  --muted:#a3a39c;--line:#30302d;--gp:#338ced;--tpe:#e76624;--nei:#00a888;--rnd:#77776f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,-apple-system,sans-serif}
+main{max-width:920px;margin:0 auto;padding:40px 16px 64px}
+h1{font-size:clamp(26px,4.5vw,38px);line-height:1.15;letter-spacing:-.02em;margin:0 0 12px}
+h2{font-size:20px;letter-spacing:-.01em;margin:0 0 4px}
+.eyebrow{font-size:12px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin:0 0 10px}
+.lead{font-size:18px;margin:0 0 28px;max-width:62ch}
+.sub{color:var(--muted);margin:0 0 16px;max-width:68ch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px;margin-top:20px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+.tile b{display:block;font-size:34px;letter-spacing:-.02em;line-height:1.1;margin-bottom:6px}
+.tile span{color:var(--muted);font-size:14px}
+.controls{display:flex;flex-wrap:wrap;gap:10px 22px;margin-bottom:14px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.seg button{font:inherit;font-size:13px;border:0;background:transparent;color:var(--muted);padding:5px 12px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--card)}
+.legend{display:flex;flex-wrap:wrap;gap:16px;font-size:13px;color:var(--muted);margin-bottom:8px}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.row{display:grid;grid-template-columns:170px 1fr;gap:12px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.row .name{font-size:14px}.row .name small{display:block;color:var(--muted);font-size:12px}
+.bar{display:flex;align-items:center;gap:8px;font-size:12px;font-variant-numeric:tabular-nums;margin:2px 0}
+.bar i{display:block;height:13px;border-radius:0 4px 4px 0;min-width:2px}
+.bar em{font-style:normal;color:var(--muted);white-space:nowrap}
+.plot{position:relative}svg{width:100%;height:auto;display:block;overflow:visible}
+svg text{fill:var(--muted);font-size:11px}
+.tip{position:absolute;top:8px;pointer-events:none;background:var(--card);border:1px solid var(--line);
+  border-radius:8px;padding:7px 10px;font-size:12px;display:none;white-space:nowrap}
+ol.steps{list-style:none;padding:0;margin:12px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;counter-reset:s}
+ol.steps li{counter-increment:s;border-top:2px solid var(--ink);padding-top:10px}
+ol.steps li b{display:block}ol.steps li b::before{content:counter(s) ". "}
+details{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+summary{cursor:pointer;font-weight:600}
+.wrap{overflow-x:auto;margin-top:10px}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{padding:5px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{color:var(--muted);font-weight:600}th:first-child,td:first-child{text-align:left}
+a{color:var(--gp)}footer{margin-top:28px;font-size:13px;color:var(--muted)}
+@media (max-width:560px){.row{grid-template-columns:1fr;gap:4px}.card{padding:16px}}
+</style></head><body><main>
+
+<p class="eyebrow">AlphaScout</p>
+<h1>Can smart search find a trading edge faster than random guessing?</h1>
+<p class="lead"><b>Only when the edge leaves a trail to follow.</b> I hid edges of known size in
+market data, then counted how many backtests each method needed to find them.</p>
+
+<div class="tiles">
+  <div class="tile"><b id="t1"></b><span>fewer backtests than random search when nearby settings share the edge</span></div>
+  <div class="tile"><b id="t2"></b><span>at most, on a realistic edge: a small lead that is not significant</span></div>
+  <div class="tile"><b>None</b><span>of the methods was shown to pick better settings than random search on unseen data</span></div>
+</div>
+
+<section class="card">
+  <h2>The shape of the edge decides</h2>
+  <p class="sub">A "trail" means settings close to the winning one also do a bit better, so a smart
+  method can follow them there. Bars show backtests needed; shorter is better.</p>
+  <div class="controls"><div class="seg" id="u1"></div></div>
+  <div class="legend"><span><i style="background:var(--gp)"></i>Bayesian optimisation</span>
+    <span><i style="background:var(--rnd)"></i>Random search</span></div>
+  <div id="shape"></div>
+</section>
+
+<section class="card">
+  <h2>Which method, on a realistic edge?</h2>
+  <p class="sub">US training data. Shorter is better. A ✓ marks a lead over random search that
+  survives statistical correction.</p>
+  <div class="controls"><div class="seg" id="u2"></div></div>
+  <div id="methods"></div>
+</section>
+
+<section class="card">
+  <h2>How quickly the edge gets found</h2>
+  <p class="sub">Share of runs whose current best pick is the planted edge, as backtests add up.</p>
+  <div class="controls"><div class="seg" id="mk"></div><div class="seg" id="u3"></div></div>
+  <div class="legend" id="curveLegend"></div>
+  <div class="plot" id="curve"></div>
+</section>
+
+<section class="card">
+  <h2>How the test works</h2>
+  <ol class="steps">
+    <li><b>Plant</b>An edge of known size goes into one setting of a trading strategy.</li>
+    <li><b>Search</b>Each method tries up to 100 of 512+ settings, seeing training data only.</li>
+    <li><b>Score</b>Count backtests until it finds the edge, over 30 strategy ideas × 5 seeds.</li>
+  </ol>
+</section>
+
+<section class="card">
+  <h2>For the statistically minded</h2>
+  <p class="sub">Differences are paired over 30 hypotheses, with bootstrap intervals, sign-flip tests
+  and Holm correction.</p>
+  <details><summary>Follow-up study: pre-specified comparisons</summary><div class="wrap" id="p2"></div></details>
+  <details><summary>First experiment: results at 50 backtests</summary><div class="wrap" id="p1"></div></details>
+  <details><summary>First experiment: comparisons</summary><div class="wrap" id="p1t"></div></details>
+  <details><summary>Power: smallest gap the first experiment could detect</summary><div class="wrap" id="pw"></div></details>
+  <details><summary>Limits of these results</summary><ul>
+    <li>Trail experiments add the edge directly to scores, which favours Bayesian optimisation.</li>
+    <li>Trail and method comparisons use the US panel, which is survivorship-biased.</li>
+    <li>Indian (NSE) 2023–2025 data had already been used once before the first experiment.</li>
+    <li>One planted setting per strategy idea.</li></ul></details>
+</section>
+
+<footer><a href="https://github.com/suryansh924/alphaScout">Code and full write-up on GitHub</a></footer>
+</main>
+<script>
+const D = __DATA__;
+const $ = id => document.getElementById(id);
+const f = (x,d=1) => x===null || x===undefined ? "–" : x.toFixed(d);
+const NAME = {"Random":"Random search","GP-BO":"Bayesian optimisation","TPE":"TPE","SMAC":"SMAC",
+  "NEI-BO":"Noise-aware BO","EI-BO":"Plain-EI BO","Coarse-grid":"Coarse grid","Grid":"Fixed grid",
+  "Neural-BO":"Neural BO","Robust-BO":"Robust neural BO"};
+const WORLD = {"w0.00":["No trail","one lucky setting"],"w0.10":["Faint trail",""],
+  "w0.25":["Clear trail",""],"w0.50":["Wide trail",""],"current":["Realistic","planted in returns"]};
+const mean = (world,uplift,strategy) => D.means.find(r=>r.world===world && r.uplift===uplift && r.strategy===strategy);
+const claimed = (world,uplift,a,b) => D.tests.some(r=>r.world===world && r.uplift===uplift && r.a===a &&
+  r.b===b && r.metric==="steps_to_discovery" && r.family==="primary" && r.p_holm<0.05 && r["diff"]<0);
+
+const steps = (w,u,s) => mean(w,u,s).steps_to_discovery;
+$("t1").textContent = "Up to " + f(steps("w0.25",2,"Random")/steps("w0.25",2,"GP-BO")) + "×";
+$("t2").textContent = f(Math.max(...[.5,1,2].map(u=>steps("current",u,"Random")-steps("current",u,"GP-BO"))),0) + " fewer backtests";
+
+function segmented(el, options, value, onpick) {
+  el.innerHTML = options.map(([v,label])=>`<button type="button" data-v="${v}" aria-pressed="${v===value}">${label}</button>`).join("");
+  el.querySelectorAll("button").forEach((b,i) => b.onclick = () => {
+    el.querySelectorAll("button").forEach(o=>o.setAttribute("aria-pressed", o===b));
+    onpick(options[i][0]); });
+}
+const bar = (value,color,label) =>
+  `<div class="bar"><i style="width:${value*0.72}%;background:var(${color})"></i><span>${f(value,0)}</span><em>${label||""}</em></div>`;
+
+function shape(u) {
+  $("shape").innerHTML = Object.entries(WORLD).filter(([w])=>mean(w,u,"GP-BO")).map(([w,[n,s]]) =>
+    `<div class="row"><div class="name">${n}<small>${s}</small></div><div>${
+      bar(steps(w,u,"GP-BO"),"--gp", claimed(w,u,"GP-BO","Random") ? "✓" : "")}${
+      bar(steps(w,u,"Random"),"--rnd")}</div></div>`).join("");
+}
+segmented($("u1"), [[1,"Edge +1 Sharpe"],[2,"Edge +2 Sharpe"]], 2, shape); shape(2);
+
+const COLOR = {"Random":"--rnd","GP-BO":"--gp","TPE":"--tpe","NEI-BO":"--nei"};
+function methods(u) {
+  const order = ["Random","Coarse-grid","GP-BO","SMAC","TPE","NEI-BO"];
+  $("methods").innerHTML = order.map(s=>({s, v:steps("current",u,s)})).sort((a,b)=>a.v-b.v).map(({s,v}) =>
+    `<div class="row"><div class="name">${NAME[s]}</div><div>${
+      bar(v, COLOR[s] || "--rnd", claimed("current",u,s,"Random") ? "✓ beats random" : "")}</div></div>`).join("");
+}
+segmented($("u2"), [[.5,"+0.5"],[1,"+1"],[2,"+2"]], 2, methods); methods(2);
+
+let market = "us", uplift = 2;
+function curve() {
+  const rows = D.curves.filter(r=>r.market===market && r.uplift===uplift);
+  const names = Object.keys(COLOR).filter(n=>rows.some(r=>r.strategy===n));
+  $("curveLegend").innerHTML = names.map(n=>`<span><i style="background:var(${COLOR[n]})"></i>${NAME[n]}</span>`).join("");
+  const series = names.map(n=>rows.filter(r=>r.strategy===n).sort((a,b)=>a.step-b.step));
+  const W=860,H=300,L=40,R=8,T=8,B=34;
+  const x = s => L+(W-L-R)*(s-1)/99, y = v => T+(H-T-B)*(1-v);
+  let g = "";
+  for (const v of [0,.25,.5,.75,1]) g += `<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end">${v*100}%</text>`;
+  for (const s of [1,25,50,75,100]) g += `<text x="${x(s)}" y="${H-18}" text-anchor="middle">${s}</text>`;
+  g += `<text x="${(W+L)/2}" y="${H-2}" text-anchor="middle">backtests run</text>`;
+  series.forEach((d,i) => g += `<path fill="none" stroke="var(${COLOR[names[i]]})" stroke-width="2" stroke-linejoin="round" d="${d.map((r,j)=>(j?"L":"M")+x(r.step)+","+y(r.found)).join("")}"/>`);
+  g += `<line class="cross" y1="${T}" y2="${H-B}" stroke="var(--muted)" visibility="hidden"/>`;
+  const el = $("curve");
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Share of runs that have found the edge">${g}</svg><div class="tip"></div>`;
+  const svg = el.querySelector("svg"), cross = el.querySelector(".cross"), tip = el.querySelector(".tip");
+  svg.onpointermove = e => {
+    const box = svg.getBoundingClientRect(), px = (e.clientX-box.left)*W/box.width;
+    const step = Math.min(100, Math.max(1, Math.round(1+(px-L)/(W-L-R)*99)));
+    cross.setAttribute("x1",x(step)); cross.setAttribute("x2",x(step)); cross.setAttribute("visibility","visible");
+    tip.style.display = "block";
+    tip.style.left = Math.max(0, Math.min(e.clientX-box.left+14, box.width-210))+"px";
+    tip.innerHTML = `after ${step} backtests<br>` + series.map((d,i)=>
+      `<span style="color:var(${COLOR[names[i]]})">■</span> ${NAME[names[i]]}: <b>${f(100*d[step-1].found,0)}%</b>`).join("<br>");
+  };
+  svg.onpointerleave = () => { tip.style.display="none"; cross.setAttribute("visibility","hidden"); };
+}
+segmented($("mk"), [["us","US"],["nse","India (NSE)"]], market, v => { market=v; curve(); });
+segmented($("u3"), [[.5,"+0.5"],[1,"+1"],[2,"+2"]], uplift, v => { uplift=v; curve(); });
+curve();
+
+function table(el, head, rows) {
+  el.innerHTML = `<table><tr>${head.map(h=>`<th>${h}</th>`).join("")}</tr>${
+    rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join("")}</tr>`).join("")}</table>`;
+}
+const yes = p => p<0.05 ? "yes" : "no";
+table($("p2"), ["World","Edge","A vs B","A − B","95% CI","Holm p","Claim"],
+  D.tests.filter(r=>r.family==="primary").map(r=>[WORLD[r.world][0], "+"+r.uplift, `${NAME[r.a]} vs ${NAME[r.b]}`,
+    f(r["diff"]), `${f(r.ci_lo)} to ${f(r.ci_hi)}`, f(r.p_holm,3), yes(r.p_holm)]));
+table($("p1"), ["Market","Edge","Method","Found","Backtests to find","Out-of-sample Sharpe","DSR","PBO"],
+  D.first.map(r=>[r.market.toUpperCase(), "+"+r.uplift, NAME[r.strategy], f(r.discovered,2),
+    f(r.steps_to_discovery), f(r.sharpe_oos,2), f(r.dsr,2), f(r.pbo,2)]));
+table($("p1t"), ["Market","Edge","A vs B","Metric","A − B","Holm p","Claim"],
+  D.firstTests.map(r=>[r.market.toUpperCase(), r.uplift ? "+"+r.uplift : "none", `${NAME[r.a]} vs ${NAME[r.b]}`,
+    r.metric.replaceAll("_"," "), f(r["diff"],2), f(r.p_holm,3), yes(r.p_holm)]));
+table($("pw"), ["Market","Edge","Observed gap","Detectable (Holm)","Detectable (uncorrected)"],
+  D.power.filter(r=>r.a==="GP-BO" && r.b==="Random").map(r=>[r.market.toUpperCase(), "+"+r.uplift,
+    f(-r.observed_gap), f(r.mde_holm), f(r.mde_uncorrected)]));
+</script></body></html>

@@ -1,0 +1,226 @@
+# Data pipeline
+
+How the survivorship-free NSE panel (and the US comparison panel) is built and checked.
+
+[← Back to the overview](../README.md)
+
+## Markets
+
+**NSE (India) is primary. US is secondary.**
+
+The reason is survivorship. NSE publishes a _bhavcopy_ — the exchange's own
+end-of-day record of everything that actually traded — for every trading day
+since well before 2011. Ingesting one file per trading day yields a panel that
+contains delisted names as they existed, survivorship-free by construction rather
+than by correction. The US vendor feed carries effectively no delisted names at
+all, so no absolute claim can rest on it; it is kept as a transfer check.
+
+|                         | NSE (primary)                                              | US (secondary)                  |
+| ----------------------- | ---------------------------------------------------------- | ------------------------------- |
+| Source                  | NSE bhavcopy archive, one file per trading day             | London Strategic Edge vault API |
+| Window                  | 2011-01-03 → 2025-12-31 (2011 is warm-up; folds from 2012) | 2011 → 2025 (folds from 2013)   |
+| Panel                   | **3,700 trading days × 3,162 securities**                  | 3,918 × 2,524                   |
+| Cross-section           | 1,420 live names (2011) → 2,136 (2025)                     | 1,140 → 2,442                   |
+| Universe                | top-500 and top-1000 by trailing 20d turnover, monthly     | top-1000 only                   |
+| Delisted names retained | **693 (21.9%), spread across all 15 years**                | ~0                              |
+| Fundamentals            | none (price/volume only, by choice — see below)            | yes, backloaded                 |
+
+---
+
+## Phase 0 for NSE: the three things that had to be true
+
+### 1. Symbol continuity — a company must be ONE column
+
+Tickers move. Adani Ports traded as `MUNDRAPORT` until 2012-01-17. Andhra Paper
+ran `APPAPER → IPAPPM → ANDPAPER → ANDHRAPAP` between 2014 and 2020. Keyed on the
+raw ticker, each of those reads as a **delisting plus an IPO** — which corrupts
+delisting statistics, universe membership, and every return series that spans the
+change. Until this is fixed, "survivorship-free by construction" is not a claim
+you have earned.
+
+Two independent sources, unioned, each checking the other:
+
+| Source                 | What it is                                                                                                        | Edges         |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------- |
+| `symbolchange.csv`     | NSE's own rename master                                                                                           | 456 in-window |
+| **prev_close handoff** | on a renamed ticker's first day, NSE prints the OLD ticker's last close as its `PrvsClsgPric`, exact to the paisa | 411           |
+
+The master is **incomplete**: it records `WABCO-TVS → WABCOINDIA` in 2011 but not
+`WABCOINDIA → ZFCVINDIA` in 2022, and has nothing for `PHILIPCARB → PCBL` or
+`BURGERKING → RBA`. Maintenance appears to thin out after 2021.
+
+The handoff rule fills that in, and its credibility is measured rather than
+asserted: it independently recovers **395 of the master's 456 edges (87%)**,
+**contradicts the master on zero**, and finds **16 renames the master never
+recorded**. Two independent sources with no disagreements is what makes the 87%
+a measurement instead of a hope. `continuity.audit()` re-runs it on every build.
+
+Resolution is **date-aware**, because a freed ticker gets reassigned: a row is
+only pushed through renames effective _after_ its own date. A date-blind
+union-find would weld two unrelated companies into one column.
+
+Result: **3,630 tickers collapse to 3,162 securities**; 403 traded under more
+than one ticker. ISIN is carried as an attribute, not the key — 89 tickers carry
+more than one ISIN because a face-value change reissues it, so ISIN is not a
+stable identity either. Neither field alone is one; the chain is.
+
+### 2. Corporate actions — the bhavcopy does not adjust, and does not say so
+
+`PrvsClsgPric` looks like an adjusted previous close. It is not. RELIANCE closes
+1645.40 on 2017-09-06 and 818.10 on 2017-09-07, its 1:1 bonus ex-date, and the
+file's `prev_close` on that row is **1645.40**. A return built from it prints
+**−50.3%** for a day on which a holder lost nothing. This is the single largest
+error the feed can inject and it is completely silent.
+
+So the adjustment is sourced from NSE's corporate-actions record (31,864 filings,
+2011–2025 → 528 bonuses, 491 splits, 300 rights, 18,480 dividends) and — because
+a free-text `subject` field is a weak thing to rest a panel on — **every ratio is
+verified against the price jump the market actually printed** before it is
+allowed to move a price. **852 of 859** in-panel events verify; the other 7 are
+dropped, not forced. A wrong ratio is worse than a missing one: it puts a
+permanent level break in the adjusted series.
+
+Three things had to be right for that 99.2% verification rate, and each was
+initially wrong:
+
+- **Legs compound.** ONGC went ex _"Bonus 1:1 **And** Face Value Split From
+  Rs.10 To Rs.5"_ on one date — a true ratio of 0.5 × 0.5 = 0.25 against an
+  observed 0.236. Checked leg by leg, 0.5 fails against 0.236 _twice_ and both
+  are discarded, leaving one of the market's largest names with a raw −76% print.
+  The product is what gets verified.
+- **`subject` spelling varies.** JSWSTEEL's 2017 split is filed as
+  `"Fv Splt Frm Rs 10 To Re 1"`, not `"Face Value Split From..."`. Each
+  unmatched spelling is a large-cap price break left in the panel.
+- **The CA record is a current-view database.** It reports Adani Ports' 2011
+  bonus under `ADANIPORTS`; there is not one filing in the whole record under
+  `MUNDRAPORT`. Actions must therefore be joined by ticker identity, _not_ by
+  the date-aware era used for the candles — the era filter dropped 4,700 of
+  31,900 filings, concentrated precisely on the renamed names that continuity
+  exists to protect.
+
+The evidence, from `scripts/data_quality_nse.py`:
+
+| implied price ratio   | n   | RAW ex-date return | ADJUSTED ex-date return |
+| --------------------- | --- | ------------------ | ----------------------- |
+| ≤ 0.15                | 111 | −89.8%             | +2.5%                   |
+| 0.15–0.30             | 213 | −79.8%             | +1.7%                   |
+| 0.30–0.45             | 45  | −65.0%             | +2.5%                   |
+| 0.45–0.55 (1:1 bonus) | 358 | −49.9%             | +1.3%                   |
+| 0.55–0.80             | 128 | −30.0%             | +2.4%                   |
+
+`corr(price ratio, ex-date return)`: **+0.93 raw → −0.04 adjusted**. Raw, the
+"return" _is_ the ratio. Adjusted, an ex-date carries no information about the
+ratio at all — which is what an ordinary day looks like.
+
+Returns are **total return**: dividends are added on the ex-date in adjusted
+units (17,943 applied). Rights issues, demergers and schemes are **not** adjusted
+— a rights ratio needs the issue price and a scheme needs the resulting entity,
+neither of which free text supplies reliably. The residual is measured rather
+than assumed away: **238 one-day drops past 60% with no verified action behind
+them (0.004% of observations)**, written to `unexplained_jumps.parquet`. See
+"What the 238 residual jumps are" below — roughly half of them are not errors at
+all.
+
+### 3. Point-in-time universe — and two bugs found building it
+
+Membership for a month is decided on the **last trading day before** it starts and
+held fixed. Two defects were found and fixed here, both of which sit _underneath_
+every hypothesis rather than inside one:
+
+**ETFs are listed in the same `EQ` series as shares.** `LIQUIDBEES` is a
+liquid-fund unit whose price barely moves by construction, it clears any turnover
+filter, and it ranks into the top 500 — a free zero-volatility name that every
+volatility hypothesis would actively seek out. Classification is definitional,
+not heuristic: the ISIN prefix (`INE` share / `INF` fund unit / `IN9` partly
+paid). Matching on ticker text would not do — `GOLDIAM` is a jeweller, not a gold
+fund. 347 instruments excluded from ranking (they remain in the panel).
+
+**`pandas.Series.nlargest` pads a short result.** When fewer than _n_ names clear
+the eligibility filter, `nlargest(n)` returns the eligible ones plus enough
+leftover `NaN` entries, _in column order_, to reach _n_. Every warm-up month was
+therefore admitting the alphabetically-first 500 names — unpriced names, ETFs,
+anything — and selection had nothing to do with liquidity. Fixed with an explicit
+`dropna()`, and pinned by a regression test that also asserts the pandas
+behaviour still exists.
+
+|                                       | top500              | top1000             |
+| ------------------------------------- | ------------------- | ------------------- |
+| price density                         | 99.7%               | 99.3%               |
+| daily return std (in-universe, train) | 0.0278 (44.1% ann.) | 0.0298 (47.3% ann.) |
+| median daily turnover                 | ₹13.1 crore         | ₹2.7 crore          |
+| churn per rebalance                   | 63 names            | 62 names            |
+
+### Survivorship, stated plainly
+
+**693 of 3,162 securities (21.9%) stop trading before the end of the window, and
+every one of them is retained with its real history.** Of the 1,556 securities
+trading in 2011, **35% no longer trade at the end**. Delistings spread across
+every single year (22–76 per year) — a cluster in one or two months would mean a
+feed gap and no delisted coverage, which is exactly what the US panel shows.
+
+---
+
+## Hypothesis families: Value dropped, Range/Gap added
+
+The six families are `momentum`, `reversal`, `volatility`, `liquidity`, `volume`,
+`range_gap`. **Value was dropped.**
+
+Fundamentals on both feeds are backloaded — thin or absent 2011–2017, partial
+2018–2022, good only from 2023. And 2023+ is the locked holdout. A value family
+would therefore be trained on the period where it barely has inputs and tested on
+the one period where it does; that coverage mismatch would confound the very
+OOS-survival comparison the project exists to measure.
+
+The contribution here is the _measurement_, not the breadth of the feature store.
+Six economically distinct families over 15 years of clean point-in-time
+price/volume is a stronger experiment than six families where one rests on
+guessed filing dates and a different coverage window. Range and gap behaviour
+(overnight gap, close-location-in-range, high–low range, range volatility,
+gap-fill reversal) is fully supported by the bhavcopy's OHLC.
+
+---
+
+## What the 238 residual jumps are
+
+A one-day fall past 60% with no verified corporate action behind it is _not_
+automatically a data error, and treating it as one would be its own mistake. GTL
+Ltd fell 60%+ on 2011-06-20 on promoter margin calls, with volume 942x its
+10-day median; 63 Moons (then Financial Technologies) fell 64% on 2013-08-01 when
+the NSEL scam broke. Those are the largest true returns in the panel and
+adjusting them away would be fabricating data.
+
+So the 238 separate into three groups:
+
+|                                | n                  | What it is                                                                                                                                                                                             |
+| ------------------------------ | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Identified event, unadjustable | 13                 | rights issues, demergers, schemes of arrangement — 2 of them large (ADANIENT 2015, ARVIND 2018). A rights ratio needs the issue price; a scheme needs the resulting entity. Neither is in the record.  |
+| No filing, **split signature** | ~46 of 88 testable | share volume scales by 1/ratio while rupee turnover stays flat — the mechanical fingerprint of a split. These are genuine **missing corporate actions** (LTFOODS 2017, AEGISLOG 2015, ZYDUSLIFE 2015). |
+| No filing, **crash signature** | ~42 of 88 testable | volume and turnover both explode, or both collapse — no share-count rescaling. These are **real returns** and are correctly left alone (GTL, 63MOONS, VAKRANGEE).                                      |
+
+The discriminator is the share-count signature, because that is what physically
+distinguishes the two: a split multiplies shares and leaves rupee turnover
+roughly unchanged, while a crash does neither.
+
+**What it costs where it matters.** Of the 238, only **18 land on a day the name
+was in top500** and 11 of those survive into the returns matrix — **0.0006% of
+in-universe return observations**. Worst case, a single such event moves an
+equal-weight top500 book by 0.20% for one day. That is small enough to be a
+documented residual rather than a blocker, and it is written to
+`unexplained_jumps.parquet` so any result can be re-checked against it.
+
+The honest limit: I have not hand-verified all 238, and the split/crash
+discriminator is a signature test, not proof. The ~46 with a split signature are
+a known, bounded source of spurious large negative returns.
+
+---
+
+## Known gaps
+
+| Gap                                                      | Status                                                                                                                                                                                                                                                                     |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **No sector classification**                             | The bhavcopy and `EQUITY_L` both carry none. Any sector column would have to come from a current index-membership file, which is both a survivorship and a lookahead hazard. Not faked. Sector-neutralisation operators are blocked until a point-in-time source is found. |
+| Rights / demergers / schemes unadjusted                  | 13 identified events; see the residual section above                                                                                                                                                                                                                       |
+| ~46 likely-missing splits with no filing in NSE's record | Bounded and listed; 0.0006% of in-universe observations                                                                                                                                                                                                                    |
+| 36 securities carry no ISIN                              | Excluded from ranking (a mix of delisted ETFs and real microcaps); the asymmetry favours exclusion. They stay in the panel.                                                                                                                                                |
+| Returns exclude the 61 renames the handoff misses        | Where the old ticker's last close was not carried forward, the master alone must cover it                                                                                                                                                                                  |
+| US panel is survivorship-biased                          | Documented, unresolved; it is a transfer check, not a source of absolute claims                                                                                                                                                                                            |
