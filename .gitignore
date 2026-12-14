@@ -11,3 +11,4 @@ data/universe/
 .env
 data/control/*/*.npz
 data/control/*/parts/
+data/control/phase2/*/parts/

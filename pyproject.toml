@@ -20,6 +20,8 @@ surrogate = [
     "torch>=2.2",
     "lightgbm>=4.0"
 ]
+# Phase 2 baselines.
+bench = ["optuna>=4", "smac>=2.3", "botorch>=0.12"]
 serve = ["fastapi>=0.110", "uvicorn>=0.29", "pydantic>=2.6", "mcp>=2"]
 dev = ["pytest>=8.0", "ruff>=0.3"]
 

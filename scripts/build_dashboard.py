@@ -43,8 +43,21 @@ config per hypothesis. Search sees the train window only.</p>
 <h2>At 50 experiments</h2><div class="wrap" id="summary"></div>
 <h2>Primary comparisons (A minus B, paired over 30 hypotheses)</h2>
 <div class="wrap" id="tests"></div>
+<div id="phase2">
+<h2>Phase 2 (US train window): mean experiments to find the edge</h2>
+<p>Lower is better; a run that never finds it counts as 100. In the w worlds the gain is set
+directly on each config's Sharpe and decays with distance from the planted config; "current" is
+the return-level plant used above. Independent of the selectors above.</p>
+<div class="wrap" id="p2means"></div>
+<h2>Phase 2 pre-specified comparisons (A minus B, Holm over the primary family)</h2>
+<div class="wrap" id="p2tests"></div>
+</div>
+<h2>Power: smallest mean gap Phase 1 could detect (experiments, 80% power)</h2>
+<div class="wrap" id="power"></div>
 <script>
 const D = __DATA__;
+const P2 = __PHASE2__;
+const POWER = __POWER__;
 const S = ["Random","Grid","GP-BO","Neural-BO","Robust-BO","Coarse-grid"];
 const NOTE = {nse:"NSE: the 2023+ window was already read by an earlier experiment, so it is not an untouched test.",
   us:"US: first search experiment to read 2023+. The US panel is survivorship-biased."};
@@ -103,6 +116,25 @@ function draw() {
       f(r.diff), `${f(r.ci_lo)} to ${f(r.ci_hi)}`, f(r.p_holm), r.p_holm<0.05 ? "yes" : "no"]));
 }
 $("m").onchange = $("u").onchange = draw; draw();
+
+const WORLD = {"w0.00":"needle","w0.10":"small","w0.25":"medium","w0.50":"large",current:"current"};
+if (P2.summary) {
+  const names = [...new Set(P2.summary.map(r=>r.strategy))];
+  const keys = [...new Set(P2.summary.map(r=>`${r.uplift}|${r.world}`))]
+    .sort((a,b)=>parseFloat(a)-parseFloat(b) || Object.keys(WORLD).indexOf(a.split("|")[1])-Object.keys(WORLD).indexOf(b.split("|")[1]));
+  table($("p2means"), ["Uplift, world", ...names], keys.map(k => {
+    const [u,w] = k.split("|");
+    return [`+${u} ${WORLD[w]}`, ...names.map(n => {
+      const r = P2.summary.find(x=>x.uplift===+u && x.world===w && x.strategy===n);
+      return r ? f(r.steps_to_discovery,1) : "\u2013"; })];
+  }));
+  table($("p2tests"), ["World","Uplift","A vs B","A \u2212 B","95% CI","Holm p","Claim?"],
+    P2.tests.filter(r=>r.family==="primary").map(r=>[WORLD[r.world], "+"+r.uplift, `${r.a} vs ${r.b}`,
+      f(r.diff,1), `${f(r.ci_lo,1)} to ${f(r.ci_hi,1)}`, f(r.p_holm), r.p_holm<0.05 ? "yes" : "no"]));
+} else $("phase2").remove();
+table($("power"), ["Market","Uplift","A vs B","Observed A \u2212 B","Detectable, Holm","Detectable, uncorrected"],
+  POWER.filter(r=>r.a==="GP-BO" && r.b==="Random").map(r=>[r.market.toUpperCase(), "+"+r.uplift,
+    `${r.a} vs ${r.b}`, f(r.observed_gap,1), f(r.mde_holm,1), f(r.mde_uncorrected,1)]));
 </script></body></html>
 """
 
@@ -118,8 +150,16 @@ def main() -> None:
             "tests": records(RESULTS / f"{m}_comparisons.csv")}
         for m in ["us", "nse"] if (RESULTS / f"{m}_curves.csv").exists()
     }
+    phase2 = {}
+    if (RESULTS / "phase2_us_summary.csv").exists():
+        phase2 = {"summary": records(RESULTS / "phase2_us_summary.csv"),
+                  "tests": records(RESULTS / "phase2_us_comparisons.csv")}
+    html = TEMPLATE
+    for key, value in [("__DATA__", data), ("__PHASE2__", phase2),
+                       ("__POWER__", records(RESULTS / "power.csv"))]:
+        html = html.replace(key, json.dumps(value, separators=(",", ":")))
     OUT.parent.mkdir(exist_ok=True)
-    OUT.write_text(TEMPLATE.replace("__DATA__", json.dumps(data, separators=(",", ":"))))
+    OUT.write_text(html)
     print(f"{OUT} ({OUT.stat().st_size / 1024:.0f} KB)")
 
 

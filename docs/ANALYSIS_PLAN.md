@@ -172,3 +172,17 @@ The minimum detectable gap is the smallest shift at which the sign-flip test
 rejects in 80% of resamples at alpha = 0.05 / 21 (the strictest Holm step of
 Phase 1's family: 7 pairs x 3 uplifts). The uncorrected alpha = 0.05 value and
 a normal-theory check are reported beside it.
+
+### Phase 2, amendment 1 (2026-12-14): HEBO dropped
+
+Made after the sweep had run but before any Phase 2 result had been analysed, and
+before any HEBO search had completed. HEBO was timed at 2,361 s per seed on the
+loaded machine, about 42 hours for its registered runs. It is removed for cost,
+not for anything it found.
+
+* H3 covers TPE and SMAC only.
+* Primary family: **16 comparisons** (8 sweep, 6 baseline, 2 NEI-BO).
+* Secondary family: **8 comparisons** (TPE and SMAC at three uplifts, NEI-BO at
+  +0.5 against Random and GP-BO). The 11 registered above included NEI-BO's two.
+* What is lost: the noise-robust state-of-the-art baseline. "BO does or does not
+  beat Random" here says nothing about HEBO.
