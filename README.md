@@ -22,6 +22,17 @@ grid was added afterwards, as amendment 1) ·
 [dashboard](docs/dashboard.html) (open the file in a browser) ·
 [data/control/results/](data/control/results/)
 
+**Reproducing these numbers.** Code and committed results are at `6f076b9`. From a
+clean checkout of it, the oracle for both markets was rebuilt from the panels and
+matched, and a fresh search on six hypotheses per market gave identical traces
+(72,000 rows each, 0 differ). The panels are not in git, so a re-download that
+differs at source would change the numbers. After building the oracle:
+
+```bash
+OMP_NUM_THREADS=1 python -m alphascout.control.search --market us \
+  --verify rev_price_delta mom_skip_month vol_low_vol liq_rank_adv vlm_vwap_corr_lag rg_overnight_gap
+```
+
 **Setup.** One config per hypothesis is chosen at random, and returns are changed to
 `r'[t] = r[t] + c * w*[t]`, where `w*` is that config's position. `c` is solved on
 the train window so that config gains +0.5, +1.0 or +2.0 annualised Sharpe.
