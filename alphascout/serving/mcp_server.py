@@ -292,8 +292,8 @@ def propose_next_experiment(hypothesis_id: str, budget: int, lambda_robust: floa
     sigma_map = dict(zip(hashes, sigma))
 
     # spike_penalty(c) = predicted_mean(c) - mean(predicted_mean(neighbours(c))),
-    # where neighbours are one grid step away on any axis (BUILD_AlphaScout.md
-    # Phase 5). score(c) = UCB(c) - lambda_robust * spike_penalty(c).
+    # where neighbours are one grid step away on any axis.
+    # score(c) = UCB(c) - lambda_robust * spike_penalty(c).
     neighbor_map = build_neighbor_map(hyp_df)
     unseen_list = list(unseen_hashes)
     scores = robust_acquisition_scores(

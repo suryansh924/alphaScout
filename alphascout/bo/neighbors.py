@@ -17,8 +17,8 @@ def build_neighbor_map(candidate_df: pd.DataFrame) -> Dict[str, Set[str]]:
     universe, or one of the hypothesis's own params) by exactly one step on
     that axis's sorted value list.
 
-    This is the "one grid step away on any axis" neighbourhood BUILD_AlphaScout.md
-    Phase 5 defines for the robustness-aware acquisition's spike penalty: a
+    This is the "one grid step away on any axis" neighbourhood used by
+    the robustness-aware acquisition's spike penalty: a
     config whose predicted quality towers over these neighbours looks like an
     isolated spike rather than a plateau.
     """

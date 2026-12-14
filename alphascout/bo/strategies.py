@@ -212,8 +212,8 @@ class NeuralBO(BaseStrategy):
 class RobustAcquisitionBO(BaseStrategy):
     """
     NeuralBO's UCB, penalized by how much a config's predicted mean towers over
-    its grid neighbours (BUILD_AlphaScout.md Phase 5). lam=0 recovers plain
-    NeuralBO exactly, which is the ablation the build guide asks for.
+    its grid neighbours. lam=0 recovers plain
+    NeuralBO exactly, which is the ablation.
     """
 
     def __init__(self, beta: float, lam: float):

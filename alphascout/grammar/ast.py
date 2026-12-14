@@ -3,8 +3,7 @@
 A hypothesis is a TEMPLATE, not a fixed expression: `ts_delta(close, w)` with
 `w` a free `Param` is one hypothesis with a param_space, and sweeping `w` over
 {3,5,10,20,60} produces five CONFIGS of it, not five hypotheses. That
-distinction is the whole project (see Project_Spec_AlphaScout.md, Phase 1 of
-BUILD_AlphaScout.md) -- Param exists specifically to keep it structural rather
+distinction is the whole project -- Param exists specifically to keep it structural rather
 than by convention.
 
 Four node types:
